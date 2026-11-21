@@ -2,9 +2,13 @@ package ui
 
 import "core:fmt"
 
+// Vec2 is a point or a size in layout units, as x and y.
 Vec2      :: [2]f32
+
+// Rect is a box in layout units: the top left corner and the size.
 Rect      :: struct{ x, y, w, h: f32 }
 
+// Direction is the axis a container lays its children along.
 Direction :: enum u8 { Row, Column }
 
 // Justify spreads the children along the container's main axis.
@@ -87,6 +91,7 @@ RectContains :: #force_inline proc "contextless" (Rect: Rect, Point: Vec2) -> bo
 
 // RectIntersect returns the overlap of the two rects, or an empty rect when they
 // do not touch.
+@(private)
 RectIntersect :: #force_inline proc "contextless" (A, B: Rect) -> Rect {
 	x := max(A.x, B.x)
 	y := max(A.y, B.y)
@@ -95,6 +100,7 @@ RectIntersect :: #force_inline proc "contextless" (A, B: Rect) -> Rect {
 
 // RectOverlaps reports whether the two rects share any area. Touching edges do not
 // count, since nothing is painted there.
+@(private)
 RectOverlaps :: #force_inline proc "contextless" (A, B: Rect) -> bool {
 	return A.x < B.x + B.w && B.x < A.x + A.w &&
 	       A.y < B.y + B.h && B.y < A.y + A.h

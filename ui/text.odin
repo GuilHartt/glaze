@@ -370,7 +370,7 @@ atlas_texture: Texture
 BUILTIN_FONT_DATA :: #load("fonts/Lato-Regular.ttf")
 
 // font_init builds the glyph atlas and loads the builtin font before main runs.
-@(init)
+@(private="file", init)
 font_init :: proc() {
 	fontstash.Init(&font_ctx, 512, 512, .TOPLEFT)
 	fontstash.AddFontMem(&font_ctx, "lato", BUILTIN_FONT_DATA, false)

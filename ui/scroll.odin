@@ -121,7 +121,7 @@ scroll_mode :: #force_inline proc "contextless" (n: ^Node, Axis: ScrollAxis) -> 
 }
 
 // DEFAULT_SCROLLBAR is how a bar is drawn and sized until the host sets its own.
-@(private)
+@(private="file")
 DEFAULT_SCROLLBAR :: ScrollbarStyle {
 	Track        = {255, 255, 255, 30},
 	Thumb        = {255, 255, 255, 90},
