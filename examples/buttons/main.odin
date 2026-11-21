@@ -13,7 +13,7 @@ main :: proc() {
 	rl.SetTargetFPS(60)
 	backend.Setup()
 
-	flat := widgets.CurrentTheme().Button
+	flat := widgets.CurrentButtonStyle()
 	flat.Corners = {}
 
 	for !rl.WindowShouldClose() {

@@ -18,7 +18,7 @@ main :: proc() {
 	rl.SetTargetFPS(60)
 	backend.Setup()
 
-	style = widgets.CurrentTheme().Slider
+	style = widgets.CurrentSliderStyle()
 	style.KnobRadius = 9
 	style.Fill[.Normal] = ui.Hex(0x22D3EE)
 	style.Fill[.Hovered] = ui.Hex(0x22D3EE)

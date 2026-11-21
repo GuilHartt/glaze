@@ -211,6 +211,26 @@ CurrentTheme :: proc() -> Theme {
 	return theme
 }
 
+// CurrentButtonStyle returns a copy of the theme's button style, for one call to extend.
+CurrentButtonStyle :: proc() -> ButtonStyle {
+	return theme.Button
+}
+
+// CurrentCheckboxStyle returns a copy of the theme's checkbox style, for one call to extend.
+CurrentCheckboxStyle :: proc() -> CheckboxStyle {
+	return theme.Checkbox
+}
+
+// CurrentSliderStyle returns a copy of the theme's slider style, for one call to extend.
+CurrentSliderStyle :: proc() -> SliderStyle {
+	return theme.Slider
+}
+
+// CurrentTextStyle returns a copy of the theme's text style, for one call to extend.
+CurrentTextStyle :: proc() -> TextStyle {
+	return theme.Text
+}
+
 // Every widget runs the same pipeline: widget_box opens and closes the box, widget_state
 // resolves the visual, widget_style builds the box style, and widget_cursor asks for the pointer.
 

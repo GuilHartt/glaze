@@ -17,7 +17,7 @@ main :: proc() {
 	rl.SetTargetFPS(60)
 	backend.Setup()
 
-	style = widgets.CurrentTheme().Checkbox
+	style = widgets.CurrentCheckboxStyle()
 	style.Box = 28
 	style.FontSize = 18
 	style.Pad = ui.Edge(12, 10)
