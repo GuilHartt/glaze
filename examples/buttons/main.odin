@@ -21,13 +21,13 @@ main :: proc() {
 
 		ui.Begin()
 		if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(20), Gap = 12, Justify = .Center, Align = .Center}) {
-			if widgets.Button("Rounded", Width = ui.Fixed(180)) {
+			if widgets.Button("Rounded", {Width = ui.Fixed(180)}) {
 				fmt.println("rounded clicked")
 			}
-			if widgets.Button("Flat", Width = ui.Fixed(180), Style = &flat) {
+			if widgets.Button("Flat", {Width = ui.Fixed(180)}, &flat) {
 				fmt.println("flat clicked")
 			}
-			widgets.Button("Disabled", Width = ui.Fixed(180), Disabled = true)
+			widgets.Button("Disabled", {Width = ui.Fixed(180), Disabled = true})
 		}
 		ui.End()
 

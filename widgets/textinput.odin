@@ -6,40 +6,32 @@ import ui "../ui"
 // TextInput draws the UTF-8 buffer `Text` as a single-line field, reporting a change and a submit.
 // Enter submits and blurs, Escape reverts, and `Mask` draws a rune per rune.
 TextInput :: proc(
-	Text:        ^[dynamic]u8,
-	Width:       ui.Sizing = {Kind = .Fixed, Grow = 1, Shrink = 1},
-	Height:      ui.Sizing = {},
-	Placeholder: string = "",
-	MaxChars:    int = 0,
-	Filter:      CharFilter = nil,
-	ReadOnly:    bool = false,
-	Mask:        rune = 0,
-	Style:       ^TextStyle = nil,
-	Disabled:    bool = false,
+	Text:   ^[dynamic]u8,
+	Config: TextInputConfig = {},
+	Style:  ^TextStyle = nil,
 	loc := #caller_location,
 ) -> (changed, submitted: bool) {
-	style := Style if Style != nil else &theme.TextField
+	style := Style if Style != nil else &theme.Text
 	lh := line_height(style.Font, style.FontSize)
+	width := Config.Width.? or_else ui.Fill()
+	height := Config.Height.? or_else ui.Fixed(field_height(style, 1))
 
-	height := Height
-	if height == {} do height = ui.Fixed(field_height(style, 1))
-
-	if widget_box({Width = Width, Height = height, Pad = style.Pad, Scroll = {Horizontal = .Hidden}}, Disabled, loc = loc) {
+	if widget_box({Width = width, Height = height, Pad = style.Pad, Scroll = {Horizontal = .Hidden}}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
-		state := widget_state(element, Disabled, Pressed = false)
+		state := widget_state(element, Config.Disabled, Pressed = false)
 		ui.SetStyle(element, widget_style(&style.common, state, ui.Focused(element)))
-		widget_cursor(element, Disabled, .IBeam)
+		widget_cursor(element, Config.Disabled, .IBeam)
 
 		edit := ui.Storage(element, text_state, destroy_text_state)
-		focused := !Disabled && ui.Focused(element)
+		focused := !Config.Disabled && ui.Focused(element)
 
-		if MaxChars > 0 && utf8.rune_count(Text^[:]) > MaxChars {
-			resize(Text, len(rune_prefix(string(Text^[:]), MaxChars)))
+		if Config.MaxChars > 0 && utf8.rune_count(Text^[:]) > Config.MaxChars {
+			resize(Text, len(rune_prefix(string(Text^[:]), Config.MaxChars)))
 		}
 		edit.Caret = clamp(edit.Caret, 0, len(Text))
 		edit.Anchor = clamp(edit.Anchor, 0, len(Text))
 
-		display, mask_size := mask_display(Text^[:], Mask, edit)
+		display, mask_size := mask_display(Text^[:], Config.Mask, edit)
 		lines := text_lines(display, style.Font, style.FontSize)
 		block := ui.Vec2{lines[0].Width, 0}
 		view := ui.InnerRect(element)
@@ -56,9 +48,11 @@ TextInput :: proc(
 			if edit.Blink >= 1 do edit.Blink -= 1
 
 			caret_before, anchor_before := edit.Caret, edit.Anchor
-			changed, submitted = text_input_keys(Text, edit, {MaxChars = MaxChars, Filter = Filter, ReadOnly = ReadOnly, Mask = Mask})
+			changed, submitted = text_input_keys(Text, edit, {
+				MaxChars = Config.MaxChars, Filter = Config.Filter, ReadOnly = Config.ReadOnly, Mask = Config.Mask,
+			})
 			if changed {
-				display, mask_size = mask_display(Text^[:], Mask, edit)
+				display, mask_size = mask_display(Text^[:], Config.Mask, edit)
 				lines = text_lines(display, style.Font, style.FontSize)
 				block.x = lines[0].Width
 			}
@@ -102,7 +96,7 @@ TextInput :: proc(
 			Color            = style.Text[state],
 			CaretColor       = style.Caret,
 			SelectColor      = style.Selection,
-			Placeholder      = Placeholder,
+			Placeholder      = Config.Placeholder,
 			PlaceholderColor = style.Placeholder,
 			CaretOn          = focused && edit.Blink < 0.5,
 		}

@@ -26,6 +26,54 @@ WidgetStyle :: struct {
 	FontSize:    f32,
 }
 
+// WidgetConfig is what every widget takes: its size and whether it answers. A size left out falls
+// back to the widget's own default.
+WidgetConfig :: struct {
+	Width, Height: Maybe(ui.Sizing),
+	Disabled:      bool,
+}
+
+// ButtonConfig is what a button takes besides its label.
+ButtonConfig :: struct {
+	using widget: WidgetConfig,
+}
+
+// CheckboxConfig is what a checkbox takes besides its label and the bool it toggles.
+CheckboxConfig :: struct {
+	using widget: WidgetConfig,
+}
+
+// SliderConfig is what a slider takes besides its value: the length along the axis it runs, the
+// step the keys use, and whether it answers.
+SliderConfig :: struct {
+	Size:     Maybe(ui.Sizing),
+	Step:     f64,
+	Disabled: bool,
+}
+
+// TextConfig is what both text widgets take: the box, the label drawn while the text is empty, and
+// the rules an edit obeys.
+TextConfig :: struct {
+	using widget: WidgetConfig,
+	Placeholder:  string,
+	MaxChars:     int,
+	Filter:       CharFilter,
+	ReadOnly:     bool,
+}
+
+// TextInputConfig is TextConfig plus the rune a single-line field shows instead of the text.
+TextInputConfig :: struct {
+	using text: TextConfig,
+	Mask:       rune,
+}
+
+// TextEditConfig is TextConfig plus wrapping and the mode each axis of the editor scrolls in.
+TextEditConfig :: struct {
+	using text: TextConfig,
+	Wrap:       bool,
+	Scroll:     Maybe(ui.Scroll),
+}
+
 // ThemeColor names every color role a theme provides. Widgets read the roles they need, and a
 // theme change swaps the whole palette.
 ThemeColor :: enum u8 {
@@ -65,7 +113,8 @@ Theme :: struct {
 	Button:       ButtonStyle,
 	Checkbox:     CheckboxStyle,
 	Slider:       SliderStyle,
-	TextField:    TextStyle,
+	Text:         TextStyle,
+	Scrollbar:    ui.ScrollbarStyle,
 }
 
 // DefaultTheme returns the built-in dark theme, with every widget default derived from its
@@ -138,19 +187,22 @@ DefaultTheme :: proc() -> Theme {
 		Gap         = 4,
 	}
 
-	value.TextField = {
+	value.Text = {
 		common      = default_widget_style(value),
 		Caret       = value.Color[.Text],
 		Selection   = ui.Hex(0x4C8DFF, 90),
 		Placeholder = value.Color[.Muted],
 	}
 
+	value.Scrollbar = ui.CurrentScrollbarStyle()
 	return value
 }
 
-// SetTheme replaces the global theme. Widgets declared after it use the new defaults.
+// SetTheme replaces the global theme. Widgets declared after it use the new defaults, and the
+// scroll bars take the theme's bar style.
 SetTheme :: proc(Value: Theme) {
 	theme = Value
+	ui.SetScrollbarStyle(Value.Scrollbar)
 }
 
 // CurrentTheme returns a copy of the global theme, for changing one token or copying a widget

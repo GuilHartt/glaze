@@ -22,29 +22,27 @@ SliderStyle :: struct {
 HSlider :: proc(
 	Value:    ^$T,
 	Min, Max: T,
-	Step:     f64 = 0,
-	Width:    ui.Sizing = {Kind = .Fixed, Grow = 1, Shrink = 1},
+	Config:   SliderConfig = {},
 	Style:    ^SliderStyle = nil,
-	Disabled: bool = false,
 	loc := #caller_location,
 ) -> bool where intrinsics.type_is_ordered_numeric(T) {
 	style := Style if Style != nil else &theme.Slider
-	return slider(Value, Min, Max, Step, Width, ui.Fixed(style.Height), .Horizontal, style, Disabled, loc)
+	size := Config.Size.? or_else ui.Fill()
+	return slider(Value, Min, Max, Config.Step, size, ui.Fixed(style.Height), .Horizontal, style, Config.Disabled, loc)
 }
 
-// VSlider is HSlider on the vertical axis: `Min` sits at the bottom and `Max` at the top. `Height`
+// VSlider is HSlider on the vertical axis: `Min` sits at the bottom and `Max` at the top. `Size`
 // is the whole track, the widget is as thick as a horizontal slider, and the keys are the same.
 VSlider :: proc(
 	Value:    ^$T,
 	Min, Max: T,
-	Step:     f64 = 0,
-	Height:   ui.Sizing = {Kind = .Fixed, Grow = 1, Shrink = 1},
+	Config:   SliderConfig = {},
 	Style:    ^SliderStyle = nil,
-	Disabled: bool = false,
 	loc := #caller_location,
 ) -> bool where intrinsics.type_is_ordered_numeric(T) {
 	style := Style if Style != nil else &theme.Slider
-	return slider(Value, Min, Max, Step, ui.Fixed(style.Height), Height, .Vertical, style, Disabled, loc)
+	size := Config.Size.? or_else ui.Fill()
+	return slider(Value, Min, Max, Config.Step, ui.Fixed(style.Height), size, .Vertical, style, Config.Disabled, loc)
 }
 
 @(private="file")

@@ -13,22 +13,22 @@ CheckboxStyle :: struct {
 
 // Checkbox toggles the bool `Checked` points to and returns whether it changed this frame.
 Checkbox :: proc(
-	Text:     string,
-	Checked:  ^bool,
-	Width:    ui.Sizing = {},
-	Height:   ui.Sizing = {},
-	Style:    ^CheckboxStyle = nil,
-	Disabled: bool = false,
+	Text:    string,
+	Checked: ^bool,
+	Config:  CheckboxConfig = {},
+	Style:   ^CheckboxStyle = nil,
 	loc := #caller_location,
 ) -> bool {
 	style := Style if Style != nil else &theme.Checkbox
+	width := Config.Width.? or_else ui.Sizing{}
+	height := Config.Height.? or_else ui.Sizing{}
 
-	if widget_box({Width = Width, Height = Height, Pad = style.Pad, Gap = style.Gap, Justify = .Start, Align = .Center}, Disabled, loc = loc) {
+	if widget_box({Width = width, Height = height, Pad = style.Pad, Gap = style.Gap, Justify = .Start, Align = .Center}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
-		state := widget_state(element, Disabled)
-		widget_cursor(element, Disabled)
+		state := widget_state(element, Config.Disabled)
+		widget_cursor(element, Config.Disabled)
 
-		changed := !Disabled && ui.Activated(element)
+		changed := !Config.Disabled && ui.Activated(element)
 		if changed do Checked^ = !Checked^
 
 		box := CheckboxBox{Check = style.Check[state], Size = style.Box, Checked = Checked^}

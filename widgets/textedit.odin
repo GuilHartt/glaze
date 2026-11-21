@@ -7,16 +7,9 @@ import ui "../ui"
 // The text wraps, or scrolls horizontally when `Wrap` is off, through the layout system, which owns
 // the offset and the bars. Enter opens a new line, Ctrl+Enter submits, and Escape reverts.
 TextEdit :: proc(
-	Text:        ^[dynamic]u8,
-	Width:       ui.Sizing = {Kind = .Fixed, Grow = 1, Shrink = 1},
-	Height:      ui.Sizing = {},
-	Placeholder: string = "",
-	MaxChars:    int = 0,
-	Filter:      CharFilter = nil,
-	ReadOnly:    bool = false,
-	Wrap:        bool = false,
-	Style:       ^TextStyle = nil,
-	Disabled:    bool = false,
+	Text:   ^[dynamic]u8,
+	Config: TextEditConfig = {},
+	Style:  ^TextStyle = nil,
 	loc := #caller_location,
 ) -> (changed, submitted: bool) {
 	// The bar sits this far from the box edge, since the layout adds its strip on top of the pad.
@@ -25,30 +18,29 @@ TextEdit :: proc(
 	// A box with no Height takes this many rows.
 	DEFAULT_ROWS :: 4
 
-	style := Style if Style != nil else &theme.TextField
+	style := Style if Style != nil else &theme.Text
 	lh := line_height(style.Font, style.FontSize)
-	wrap := ui.WrapMode.Word if Wrap else .None
-
-	height := Height
-	if height == {} do height = ui.Fixed(field_height(style, DEFAULT_ROWS))
+	wrap := ui.WrapMode.Word if Config.Wrap else .None
+	width := Config.Width.? or_else ui.Fill()
+	height := Config.Height.? or_else ui.Fixed(field_height(style, DEFAULT_ROWS))
 
 	if widget_box({
-		Width  = Width,
+		Width  = width,
 		Height = height,
 		Pad    = {Left = style.Pad.Left, Right = BAR_EDGE, Top = style.Pad.Top, Bottom = style.Pad.Bottom},
-		Scroll = {Vertical = .Reserve, Horizontal = .Auto},
-	}, Disabled, .Column, loc) {
+		Scroll = Config.Scroll.? or_else ui.Scroll{Vertical = .Reserve, Horizontal = .Auto},
+	}, Config.Disabled, .Column, loc) {
 		element := ui.LastId()
-		state := widget_state(element, Disabled, Pressed = false)
+		state := widget_state(element, Config.Disabled, Pressed = false)
 		ui.SetStyle(element, widget_style(&style.common, state, ui.Focused(element)))
-		widget_cursor(element, Disabled, .IBeam)
+		widget_cursor(element, Config.Disabled, .IBeam)
 
 		edit := ui.Storage(element, text_state, destroy_text_state)
-		focused := !Disabled && ui.Focused(element)
+		focused := !Config.Disabled && ui.Focused(element)
 		if focused do ui.ClaimTab(element)
 
-		if MaxChars > 0 && utf8.rune_count(Text^[:]) > MaxChars {
-			resize(Text, len(rune_prefix(string(Text^[:]), MaxChars)))
+		if Config.MaxChars > 0 && utf8.rune_count(Text^[:]) > Config.MaxChars {
+			resize(Text, len(rune_prefix(string(Text^[:]), Config.MaxChars)))
 		}
 		edit.Caret = clamp(edit.Caret, 0, len(Text))
 		edit.Anchor = clamp(edit.Anchor, 0, len(Text))
@@ -71,12 +63,12 @@ TextEdit :: proc(
 
 			caret_before, anchor_before := edit.Caret, edit.Anchor
 			changed, submitted = text_edit_keys(Text, edit, lines, view, style.Font, style.FontSize, {
-				MaxChars = MaxChars, Filter = Filter, ReadOnly = ReadOnly, First = first,
+				MaxChars = Config.MaxChars, Filter = Config.Filter, ReadOnly = Config.ReadOnly, First = first,
 			})
 			if changed do block, lines = text_edit_lines(Text^[:], edit, view.w, style.Font, style.FontSize, wrap)
 
 			// A press that lands on a bar strip belongs to the layout, not to the caret.
-			if ui.MousePressed(.Left) do edit.Selecting = ui.Pressed(element) && over_text(view, ui.MousePos(), !Wrap)
+			if ui.MousePressed(.Left) do edit.Selecting = ui.Pressed(element) && over_text(view, ui.MousePos(), !Config.Wrap)
 			if ui.Pressed(element) && edit.Selecting {
 				offset := ui.ScrollOffset(element)
 				if ui.MouseDown(.Left) && !ui.MousePressed(.Left) do offset = autoscroll(element, offset, view, block)
@@ -123,7 +115,7 @@ TextEdit :: proc(
 			Color            = style.Text[state],
 			CaretColor       = style.Caret,
 			SelectColor      = style.Selection,
-			Placeholder      = Placeholder,
+			Placeholder      = Config.Placeholder,
 			PlaceholderColor = style.Placeholder,
 			CaretOn          = focused && edit.Blink < 0.5,
 		}

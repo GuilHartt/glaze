@@ -17,8 +17,6 @@ main :: proc() {
 	rl.SetTargetFPS(60)
 	backend.Setup()
 
-	theme := widgets.CurrentTheme()
-
 	style = widgets.CurrentTheme().Checkbox
 	style.Box = 28
 	style.FontSize = 18
@@ -30,9 +28,9 @@ main :: proc() {
 
 		ui.Begin()
 		if ui.Column({ Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(20), Gap = 12, Justify = .Center, Align = .Center}) {
-			widgets.Checkbox("Checked", &checked, Width = ui.Fixed(180), Style = &style)
-			widgets.Checkbox("Unchecked", &unchecked, Width = ui.Fixed(180), Style = &style)
-			widgets.Checkbox("Disabled", &disabled, Width = ui.Fixed(180), Style = &style, Disabled = true)
+			widgets.Checkbox("Checked", &checked, {Width = ui.Fixed(180)}, &style)
+			widgets.Checkbox("Unchecked", &unchecked, {Width = ui.Fixed(180)}, &style)
+			widgets.Checkbox("Disabled", &disabled, {Width = ui.Fixed(180), Disabled = true}, &style)
 		}
 		ui.End()
 

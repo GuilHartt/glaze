@@ -40,22 +40,22 @@ main :: proc() {
 		ui.Begin()
 		if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(20), Gap = 12}) {
 			caption("PLAIN", muted)
-			widgets.TextInput(&name, Placeholder = "Name")
+			widgets.TextInput(&name, {Placeholder = "Name"})
 
 			caption("DECIMAL FILTER", muted)
-			widgets.TextInput(&price, Filter = widgets.FilterDecimal, Placeholder = "0.00")
+			widgets.TextInput(&price, {Filter = widgets.FilterDecimal, Placeholder = "0.00"})
 
 			caption("UPPERCASE FILTER, MAX 8", muted)
-			widgets.TextInput(&code, Filter = widgets.FilterUppercase, MaxChars = 8, Placeholder = "CODE")
+			widgets.TextInput(&code, {Filter = widgets.FilterUppercase, MaxChars = 8, Placeholder = "CODE"})
 
 			caption("MASK", muted)
-			widgets.TextInput(&secret, Mask = '*', Placeholder = "Password")
+			widgets.TextInput(&secret, {Mask = '*', Placeholder = "Password"})
 
 			caption("READ ONLY", muted)
-			widgets.TextInput(&contact, ReadOnly = true)
+			widgets.TextInput(&contact, {ReadOnly = true})
 
 			caption("MULTI-LINE, WRAP, TAB", muted)
-			widgets.TextEdit(&body, Height = ui.Fill(), Wrap = true)
+			widgets.TextEdit(&body, {Height = ui.Fill(), Wrap = true, Scroll = {Vertical = .Overlay}})
 		}
 		ui.End()
 
