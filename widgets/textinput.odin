@@ -24,7 +24,7 @@ TextInput :: proc(
 	height := Height
 	if height == {} do height = ui.Fixed(field_height(style, 1))
 
-	if widget_box({Width = Width, Height = height, Pad = style.Pad, Scroll = {Horizontal = .Never}}, Disabled, loc = loc) {
+	if widget_box({Width = Width, Height = height, Pad = style.Pad, Scroll = {Horizontal = .Hidden}}, Disabled, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Disabled, Pressed = false)
 		ui.SetStyle(element, widget_style(&style.common, state, ui.Focused(element)))

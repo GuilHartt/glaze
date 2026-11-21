@@ -86,7 +86,7 @@ odin run examples/buttons
 
 Layout runs four passes in the order CSS runs them: intrinsic widths from the inside out, final widths from the outside in, intrinsic heights once every width is known, positions from the outside in. Floats are placed last, so every anchor is already arranged.
 
-`Gap` spaces the children, `Justify` spreads them along the main axis and `Align` places them across it, where `Stretch` only touches children that did not size themselves. `Scroll` takes a `ScrollMode` per axis and the bar is part of the box, so nothing is laid out or painted under it.
+`Gap` spaces the children, `Justify` spreads them along the main axis and `Align` places them across it, where `Stretch` only touches children that did not size themselves. `Scroll` takes a `ScrollMode` per axis: `Auto`, `Reserve` and `Always` take a strip for the bar, `Hidden` scrolls without one, and `Overlay` floats the bar over the content.
 
 ## Interaction
 

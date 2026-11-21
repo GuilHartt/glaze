@@ -226,8 +226,9 @@ resolve_axis :: proc(s: Sizing, content: f32) -> f32 {
 @(private)
 padding :: proc(n: ^Node, bar: bit_set[ScrollAxis]) -> Edges {
 	p := n.config.Pad
-	if .Vertical in bar   do p.Right  += SCROLLBAR_THICKNESS + SCROLLBAR_GAP
-	if .Horizontal in bar do p.Bottom += SCROLLBAR_THICKNESS + SCROLLBAR_GAP
+	strip := scrollbar_style.Thickness + scrollbar_style.Gap
+	if .Vertical in bar   do p.Right  += strip
+	if .Horizontal in bar do p.Bottom += strip
 	return p
 }
 

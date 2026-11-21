@@ -875,26 +875,24 @@ draw_node :: proc(i: u32) #no_bounds_check {
 	}
 
 	if clip do PopClipRect()
-	if n.strips != {} && visible do draw_scrollbar(i)
+	if visible && bars(n, n.content_size) != {} do draw_scrollbar(i)
 }
 
 // draw_scrollbar draws the bar of node i on every axis that has one, with the same geometry
 // the drag uses, and after the clip is popped so its own container never cuts it.
 @(private="file")
 draw_scrollbar :: proc(i: u32) #no_bounds_check {
-	TRACK :: Color{255, 255, 255, 30}
-	THUMB :: Color{255, 255, 255, 90}
-
 	for axis in ScrollAxis {
 		bar, ok := scrollbar(i, axis)
 		if !ok do continue
 
-		ends := Corners(min(bar.track.w, bar.track.h) / 2)
-		AddRectFilled(bar.track, TRACK, ends)
-		AddRectFilled(bar.thumb, THUMB, ends)
+		hovered := RectContains(bar.track, MousePos())
+		Thumb := scrollbar_style.ThumbHovered if hovered else scrollbar_style.Thumb
+		AddRectFilled(bar.track, scrollbar_style.Track, scrollbar_style.Corners)
+		AddRectFilled(bar.thumb, Thumb, scrollbar_style.Corners)
 
 		// The bar belongs to the layout, not to the content under it, so it takes the pointer back
 		// to the neutral shape a widget may have asked for.
-		if RectContains(bar.track, MousePos()) do SetCursor(.Arrow)
+		if hovered do SetCursor(.Arrow)
 	}
 }

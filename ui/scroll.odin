@@ -3,30 +3,22 @@ package ui
 // ScrollAxis is one axis a box can scroll along.
 ScrollAxis :: enum u8 { Horizontal, Vertical }
 
-// ScrollMode is how one axis scrolls.
+// ScrollMode is how one axis scrolls and where its bar lives: `Hidden` has no bar, `Overlay`
+// floats one over the content, and `Auto`, `Reserve` and `Always` take a strip for it.
 ScrollMode :: enum u8 {
 	Disabled,
+	Hidden,
+	Overlay,
 	Auto,
-	Always,
-	Never,
 	Reserve,
+	Always,
 }
 
 // Scroll is how each axis of a box scrolls. An axis that scrolls is clipped and its content
-// can move inside the box; the mode decides whether a bar is drawn and whether its strip is
-// taken from the content.
+// can move inside the box; the mode decides whether a bar is drawn and where it takes space.
 Scroll :: struct {
 	Horizontal, Vertical: ScrollMode,
 }
-
-// SCROLLBAR_THICKNESS is the width a scroll bar takes from the content box, as padding on
-// the trailing edge of the axis it runs along.
-@(private)
-SCROLLBAR_THICKNESS :: f32(6)
-
-// SCROLLBAR_GAP is the space kept between the content and the bar.
-@(private)
-SCROLLBAR_GAP :: f32(4)
 
 // ScrollOffset returns the scroll offset stored for `Element`, in pixels. When `Element` is 0 it
 // targets the last element declared.
@@ -38,6 +30,21 @@ ScrollOffset :: proc(Element: ElementId = 0) -> Vec2 {
 // element declared.
 SetScroll :: proc(Offset: Vec2, Element: ElementId = 0) {
 	Storage(target_id(Element), Vec2)^ = Offset
+}
+
+// SetScrollbarStyle replaces the style every bar is drawn and sized with. The thickness must be
+// positive, and the gap may be zero.
+SetScrollbarStyle :: proc(Style: ScrollbarStyle) {
+	if Style.Thickness <= 0 || Style.Gap < 0 {
+		report("ui: scroll bar thickness must be positive, and the gap cannot be negative")
+		return
+	}
+	scrollbar_style = Style
+}
+
+// CurrentScrollbarStyle returns the style the bars are drawn and sized with.
+CurrentScrollbarStyle :: proc() -> ScrollbarStyle {
+	return scrollbar_style
 }
 
 // EnsureVisible scrolls the scrolling ancestors of `Element` so its rect sits inside them in the
@@ -104,6 +111,21 @@ scroll_mode :: #force_inline proc "contextless" (n: ^Node, Axis: ScrollAxis) -> 
 	return n.config.Scroll.Vertical if Axis == .Vertical else n.config.Scroll.Horizontal
 }
 
+// DEFAULT_SCROLLBAR is how a bar is drawn and sized until the host sets its own.
+@(private)
+DEFAULT_SCROLLBAR :: ScrollbarStyle {
+	Track        = {255, 255, 255, 30},
+	Thumb        = {255, 255, 255, 90},
+	ThumbHovered = {255, 255, 255, 130},
+	Corners      = {3, 3, 3, 3},
+	Thickness    = 6,
+	Gap          = 4,
+}
+
+// scrollbar_style is what every bar is drawn and sized with.
+@(private)
+scrollbar_style: ScrollbarStyle = DEFAULT_SCROLLBAR
+
 // scrolls reports whether `Axis` moves at all, which every mode but Disabled does.
 @(private)
 scrolls :: #force_inline proc "contextless" (n: ^Node, Axis: ScrollAxis) -> bool {
@@ -133,7 +155,7 @@ shows_bar :: proc(n: ^Node, Axis: ScrollAxis, content: Vec2) -> bool {
 	#partial switch scroll_mode(n, Axis) {
 	case .Always:
 		return true
-	case .Auto, .Reserve: {
+	case .Auto, .Overlay, .Reserve: {
 		if Axis == .Vertical {
 			return content.y > max(n.rect.h - p.Top - p.Bottom - b.Top - b.Bottom, 0)
 		}
@@ -143,16 +165,35 @@ shows_bar :: proc(n: ^Node, Axis: ScrollAxis, content: Vec2) -> bool {
 	return false
 }
 
+// bars returns the axes whose bar is drawn this frame, whether or not it takes a strip.
+@(private)
+bars :: proc(n: ^Node, content: Vec2) -> bit_set[ScrollAxis] {
+	out: bit_set[ScrollAxis]
+	if shows_bar(n, .Vertical, content) do out += {.Vertical}
+	if shows_bar(n, .Horizontal, content) do out += {.Horizontal}
+	return out
+}
+
+// overlay reports whether `Axis` floats its bar over the content instead of taking a strip.
+@(private)
+overlay :: #force_inline proc "contextless" (n: ^Node, Axis: ScrollAxis) -> bool {
+	return scroll_mode(n, Axis) == .Overlay
+}
+
 // strips returns the axes whose strip is taken from the content. Reserve keeps it even while
-// the bar is hidden, so the content never moves.
+// the bar is hidden, and Overlay never takes it.
 @(private)
 strips :: proc(n: ^Node, content: Vec2) -> bit_set[ScrollAxis] {
 	out: bit_set[ScrollAxis]
 
-	if scroll_mode(n, .Vertical) == .Reserve || shows_bar(n, .Vertical, content) {
+	if scroll_mode(n, .Vertical) == .Reserve {
+		out += {.Vertical}
+	} else if !overlay(n, .Vertical) && shows_bar(n, .Vertical, content) {
 		out += {.Vertical}
 	}
-	if scroll_mode(n, .Horizontal) == .Reserve || shows_bar(n, .Horizontal, content) {
+	if scroll_mode(n, .Horizontal) == .Reserve {
+		out += {.Horizontal}
+	} else if !overlay(n, .Horizontal) && shows_bar(n, .Horizontal, content) {
 		out += {.Horizontal}
 	}
 	return out
@@ -191,21 +232,21 @@ Scrollbar :: struct {
 }
 
 // scrollbar computes the bar of node `i` on `Axis`, or reports that the axis has no bar. When the
-// content fits, a bar whose strip is reserved stays hidden.
+// content fits, a bar that only shows while the content overflows stays hidden.
 @(private)
 scrollbar :: proc(i: u32, Axis: ScrollAxis) -> (bar: Scrollbar, ok: bool) #no_bounds_check {
 	n := &state.nodes[i]
 	content := n.content_size
-	if Axis not_in n.strips do return
 	if !shows_bar(n, Axis, content) do return
 
 	vertical := Axis == .Vertical
+	thickness := scrollbar_style.Thickness
 	view := inner_rect(n, n.rect, n.strips)
 	bar.span = content.y if vertical else content.x
 	bar.window = view.h if vertical else view.w
 	if bar.span <= 0 || bar.window <= 0 do return
 
-	length := min(max(bar.window * bar.window / bar.span, SCROLLBAR_THICKNESS * 2), bar.window)
+	length := min(max(bar.window * bar.window / bar.span, thickness * 2), bar.window)
 	start := f32(0)
 	if bar.span > bar.window {
 		offset := ScrollOffset(n.id)
@@ -214,11 +255,15 @@ scrollbar :: proc(i: u32, Axis: ScrollAxis) -> (bar: Scrollbar, ok: bool) #no_bo
 	}
 
 	if vertical {
-		bar.track = {view.x + view.w + SCROLLBAR_GAP, view.y, SCROLLBAR_THICKNESS, view.h}
-		bar.thumb = {bar.track.x, bar.track.y + start, SCROLLBAR_THICKNESS, length}
+		at := view.x + view.w + scrollbar_style.Gap
+		if overlay(n, Axis) do at = view.x + view.w - thickness
+		bar.track = {at, view.y, thickness, view.h}
+		bar.thumb = {bar.track.x, bar.track.y + start, thickness, length}
 	} else {
-		bar.track = {view.x, view.y + view.h + SCROLLBAR_GAP, view.w, SCROLLBAR_THICKNESS}
-		bar.thumb = {bar.track.x + start, bar.track.y, length, SCROLLBAR_THICKNESS}
+		at := view.y + view.h + scrollbar_style.Gap
+		if overlay(n, Axis) do at = view.y + view.h - thickness
+		bar.track = {view.x, at, view.w, thickness}
+		bar.thumb = {bar.track.x + start, bar.track.y, length, thickness}
 	}
 	return bar, true
 }
@@ -233,7 +278,7 @@ scrollbar_update :: proc() {
 	if MousePressed(.Left) {
 		state.drag = {}
 		#reverse for &n, i in state.nodes {
-			if n.strips == {} do continue
+			if bars(&n, n.content_size) == {} do continue
 			if !Hovered(n.id) do continue
 
 			for axis in ScrollAxis {

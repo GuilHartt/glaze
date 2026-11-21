@@ -60,6 +60,17 @@ ImageStyle :: struct {
 	Fit:       ImageFit,
 }
 
+// ScrollbarStyle is how a bar is drawn and how much space it takes from a box. `Thickness` is the
+// bar and `Gap` is what separates it from the content.
+ScrollbarStyle :: struct {
+	Track:        Color,
+	Thumb:        Color,
+	ThumbHovered: Color,
+	Corners:      CornerRadius,
+	Thickness:    f32,
+	Gap:          f32,
+}
+
 // Hex returns the color of the 0xRRGGBB value `Rgb`, with `Alpha` as its alpha channel.
 Hex :: #force_inline proc "contextless" (Rgb: u32, Alpha: u8 = 255) -> Color {
 	return {u8(Rgb >> 16), u8(Rgb >> 8), u8(Rgb), Alpha}
