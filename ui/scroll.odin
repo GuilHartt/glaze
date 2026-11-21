@@ -3,8 +3,8 @@ package ui
 // ScrollAxis is one axis a box can scroll along.
 ScrollAxis :: enum u8 { Horizontal, Vertical }
 
-// ScrollMode is how one axis scrolls and where its bar lives: `Hidden` has no bar, `Overlay`
-// floats one over the content, and `Auto`, `Reserve` and `Always` take a strip for it.
+// ScrollMode is how one axis scrolls and where its bar lives: `Hidden` has none, and `Overlay`
+// floats one that appears on hover, while `Auto`, `Reserve` and `Always` take a strip for it.
 ScrollMode :: enum u8 {
 	Disabled,
 	Hidden,
@@ -29,12 +29,21 @@ ScrollOffset :: proc(Element: ElementId = 0) -> Vec2 {
 // SetScroll stores the scroll offset for `Element`, in pixels. When `Element` is 0 it targets the last
 // element declared.
 SetScroll :: proc(Offset: Vec2, Element: ElementId = 0) {
-	Storage(target_id(Element), Vec2)^ = Offset
+	target := target_id(Element)
+	store := Storage(target, Vec2)
+	if store^ != Offset do scroll_touch(target)
+	store^ = Offset
 }
 
-// SetScrollbarStyle replaces the style every bar is drawn and sized with. The thickness must be
-// positive, and the gap may be zero.
-SetScrollbarStyle :: proc(Style: ScrollbarStyle) {
+// scroll_touch records that `Element` scrolled, which an overlay bar reads to show for a moment.
+@(private)
+scroll_touch :: proc(Element: ElementId) {
+	Storage(Element, f32)^ = time.Total
+}
+
+// SetScrollbarStyle replaces the style every bar is drawn and sized with. Without a style it goes
+// back to the default.
+SetScrollbarStyle :: proc(Style: ScrollbarStyle = DEFAULT_SCROLLBAR) {
 	if Style.Thickness <= 0 || Style.Gap < 0 {
 		report("ui: scroll bar thickness must be positive, and the gap cannot be negative")
 		return
@@ -156,10 +165,19 @@ shows_bar :: proc(n: ^Node, Axis: ScrollAxis, content: Vec2) -> bool {
 	case .Always:
 		return true
 	case .Auto, .Overlay, .Reserve: {
-		if Axis == .Vertical {
-			return content.y > max(n.rect.h - p.Top - p.Bottom - b.Top - b.Bottom, 0)
+		overflows := content.y > max(n.rect.h - p.Top - p.Bottom - b.Top - b.Bottom, 0)
+		if Axis == .Horizontal {
+			overflows = content.x > max(n.rect.w - p.Left - p.Right - b.Left - b.Right, 0)
 		}
-		return content.x > max(n.rect.w - p.Left - p.Right - b.Left - b.Right, 0)
+		if !overflows do return false
+		if scroll_mode(n, Axis) != .Overlay do return true
+
+		// Hover covers the wheel, since it only reaches a box the pointer is over, and the drag keeps
+		// the bar when the pointer leaves. A move with no pointer on the box still shows it a moment.
+		OVERLAY_SHOW :: f32(1.2)
+		return RectContains(n.rect, MousePos()) ||
+			state.drag.id == n.id ||
+			time.Total - Storage(n.id, f32)^ < OVERLAY_SHOW
 	}
 	}
 	return false
