@@ -128,14 +128,15 @@ MouseWheel :: proc() -> Vec2 {
 	return input.Wheel
 }
 
-// Cursor returns the cursor requested for this frame, or Arrow when no widget asked for one.
+// Cursor returns the pointer shape for this frame, which a held press keeps.
 Cursor :: proc() -> CursorIcon {
 	return state.cursor
 }
 
-// SetCursor asks for `Icon` as the pointer for this frame. The last call wins, and the
-// backend reads it with Cursor after End.
+// SetCursor asks for `Icon` as the pointer shape. The last call wins, and while an element owns
+// the press only the shape it started with holds, so nothing under the pointer repaints it.
 SetCursor :: proc(Icon: CursorIcon) {
+	if press_owner() != 0 do return
 	state.cursor = Icon
 }
 

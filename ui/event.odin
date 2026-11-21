@@ -46,6 +46,13 @@ PressedId :: proc(Button: MouseButton = .Left) -> ElementId {
 	return state.press_ids[Button]
 }
 
+// press_owner returns the element that owns a held press, or 0 when every button is free.
+@(private)
+press_owner :: proc() -> ElementId {
+	for b in MouseButton do if state.press_ids[b] != 0 do return state.press_ids[b]
+	return 0
+}
+
 // Clicked reports whether `Element` was pressed and released in the same place this frame with
 // `Button`. An `Element` of 0 targets the last element declared.
 Clicked :: proc(Element: ElementId = 0, Button: MouseButton = .Left) -> bool {

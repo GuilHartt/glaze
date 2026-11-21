@@ -176,7 +176,7 @@ Begin :: proc() {
 	clear(&state.user_data)
 	label_purge()
 	storage_purge()
-	state.cursor = .Arrow
+	if press_owner() == 0 do state.cursor = .Arrow
 	append(&state.scopes, Scope{id = ROOT_SEED, node = NO_NODE})
 	size := viewport_size()
 	Open({Width = Fixed(size.x), Height = Fixed(size.y), Hit = .Pass}, {}, .Column)
