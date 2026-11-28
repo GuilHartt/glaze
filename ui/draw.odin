@@ -727,22 +727,123 @@ fit_image :: proc(Target: Rect, Source: Vec2, Fit: ImageFit) -> (rect: Rect, uv0
 
 // draw_background paints `Value` over `Rect`, skipping it when fully transparent. A gradient
 // goes top left, top right, bottom right, bottom left, as `Gradient` documents.
+//
+// `Border` is the thickness of the border the box draws over it. The fill stops there instead of at
+// the outer edge, so the border is the only thing in the strip it takes, and a rounded corner keeps
+// the radius one border deep, which is what makes the band and the fill share one arc.
 @(private="file")
-draw_background :: proc(Rect: Rect, Value: Background, CornerRadius: CornerRadius) {
+draw_background :: proc(Rect: Rect, Value: Background, CornerRadius: CornerRadius, Border: Edges) {
+	inner, corners := background_box(Rect, CornerRadius, Border)
 	switch f in Value {
 	case Color:
-		if f.a != 0 do AddRectFilled(Rect, f, CornerRadius)
+		if f.a != 0 do AddRectFilled(inner, f, corners)
 	case Gradient: {
 		if f[0].a != 0 || f[1].a != 0 || f[2].a != 0 || f[3].a != 0 {
-			AddRectGradient(Rect, f, CornerRadius)
+			AddRectGradient(inner, f, corners)
 		}
 	}
 	}
 }
 
+// background_box returns the rect a fill covers and the radius each of its corners has, once the border
+// is taken out of it. A side with no border keeps the outer edge and the full radius there.
+//
+// A corner between two sides of different thickness would need an ellipse to sit exactly inside the
+// band, and `CornerRadius` is one radius per corner, so the radius shrinks by the thinner of the two
+// sides. That keeps the fill inside the band and leaves the corner slightly squarer, which the band
+// covers.
+@(private="file")
+background_box :: proc(Box: Rect, Corners: CornerRadius, Border: Edges) -> (Rect, CornerRadius) {
+	if Border.Left <= 0 && Border.Right <= 0 && Border.Top <= 0 && Border.Bottom <= 0 {
+		return Box, Corners
+	}
+
+	inner := Rect{
+		Box.x + Border.Left,
+		Box.y + Border.Top,
+		max(Box.w - Border.Left - Border.Right, 0),
+		max(Box.h - Border.Top - Border.Bottom, 0),
+	}
+	limit := min(inner.w, inner.h) / 2
+	return inner, {
+		TopLeft     = clamp(Corners.TopLeft - min(Border.Left, Border.Top), 0, limit),
+		TopRight    = clamp(Corners.TopRight - min(Border.Right, Border.Top), 0, limit),
+		BottomRight = clamp(Corners.BottomRight - min(Border.Right, Border.Bottom), 0, limit),
+		BottomLeft  = clamp(Corners.BottomLeft - min(Border.Left, Border.Bottom), 0, limit),
+	}
+}
+
+// BorderSide is one side of a box border.
+@(private="file")
+BorderSide :: enum u8 { Top, Right, Bottom, Left }
+
+// border_arc appends one corner arc. A square corner appends the corner point itself, so a side that
+// runs into it keeps its shape.
+@(private="file")
+border_arc :: proc(Center, Corner: Vec2, Radius, A0, A1: f32, Tint: Color) {
+	if Radius > MITER_MIN {
+		path_arc_to(&list, Center, Radius, A0, A1, Tint)
+	} else {
+		path_line_to(&list, Corner, Tint)
+	}
+}
+
+// border_side strokes one side of a rounded border. The side follows the corner arcs and stops at the
+// middle of each corner, where the next side picks it up, so together they trace the whole outline.
+//
+// The band is centered half a thickness inside the edge of `Rect`: its outer edge lands on the edge and
+// its inner edge one thickness in, which is the strip the layout took from the content.
+@(private="file")
+border_side :: proc(Side: BorderSide, Rect: Rect, CornerRadius: CornerRadius, Thickness: f32, Tint: Color) {
+	half := Thickness / 2
+	x0, y0 := Rect.x + half, Rect.y + half
+	x1, y1 := Rect.x + Rect.w - half, Rect.y + Rect.h - half
+	limit := max(min(Rect.w, Rect.h) / 2, 0)
+
+	tl := clamp(CornerRadius.TopLeft - half, 0, limit)
+	tr := clamp(CornerRadius.TopRight - half, 0, limit)
+	br := clamp(CornerRadius.BottomRight - half, 0, limit)
+	bl := clamp(CornerRadius.BottomLeft - half, 0, limit)
+
+	corner_tl := Vec2{x0, y0}
+	corner_tr := Vec2{x1, y0}
+	corner_br := Vec2{x1, y1}
+	corner_bl := Vec2{x0, y1}
+
+	center_tl := Vec2{x0 + tl, y0 + tl}
+	center_tr := Vec2{x1 - tr, y0 + tr}
+	center_br := Vec2{x1 - br, y1 - br}
+	center_bl := Vec2{x0 + bl, y1 - bl}
+
+	// A corner is split at 45 degrees, so each side takes one half of it and the two meet there. Every side
+	// then runs a little past that meeting point, into the arc of the corner, so its own flat cap sits under
+	// the band of the side that answers it. Without the overlap the two caps are the last thing drawn at the
+	// corner, and a blended cap next to a blended cap reads as a bright spot.
+	half_pi: f32 = math.PI / 2
+	quarter := half_pi / 2
+	overrun := quarter * min(Thickness / max(CornerRadius.TopLeft, 1), 1)
+
+	switch Side {
+	case .Top:
+		border_arc(center_tl, corner_tl, tl, half_pi * 3 - quarter - overrun, half_pi * 3, Tint)
+		border_arc(center_tr, corner_tr, tr, half_pi * 3, half_pi * 3 + quarter + overrun, Tint)
+	case .Right:
+		border_arc(center_tr, corner_tr, tr, half_pi * 3 + quarter, half_pi * 4 + overrun, Tint)
+		border_arc(center_br, corner_br, br, -overrun, quarter, Tint)
+	case .Bottom:
+		border_arc(center_br, corner_br, br, quarter, half_pi + overrun, Tint)
+		border_arc(center_bl, corner_bl, bl, half_pi, half_pi + quarter + overrun, Tint)
+	case .Left:
+		border_arc(center_bl, corner_bl, bl, half_pi + quarter, half_pi * 2 + overrun, Tint)
+		border_arc(center_tl, corner_tl, tl, half_pi * 2 - overrun, half_pi * 2 + quarter, Tint)
+	}
+
+	path_stroke(&list, Tint, Thickness, Closed = false)
+}
+
 // draw_border outlines `Rect` with `Width` in `Color`, and returns when every side is zero.
-// Equal sides keep the corner radius through one stroke; sides that differ are painted as
-// plain edges, which is what a divider or a single-sided underline needs.
+// Equal sides keep the corner radius through one stroke; a side that differs follows the corner arcs
+// on its own, so a divider or a single-sided underline still bends around the radius.
 @(private="file")
 draw_border :: proc(Rect: Rect, Color: Color, Width: Edges, CornerRadius: CornerRadius) {
 	w := Width
@@ -752,19 +853,10 @@ draw_border :: proc(Rect: Rect, Color: Color, Width: Edges, CornerRadius: Corner
 		return
 	}
 
-	// Each side is drawn inward from the edge, so no side reaches past the rect.
-	if w.Top > 0 {
-		AddRectFilled({Rect.x, Rect.y, Rect.w, w.Top}, Color)
-	}
-	if w.Bottom > 0 {
-		AddRectFilled({Rect.x, Rect.y + Rect.h - w.Bottom, Rect.w, w.Bottom}, Color)
-	}
-	if w.Left > 0 {
-		AddRectFilled({Rect.x, Rect.y + w.Top, w.Left, max(Rect.h - w.Top - w.Bottom, 0)}, Color)
-	}
-	if w.Right > 0 {
-		AddRectFilled({Rect.x + Rect.w - w.Right, Rect.y + w.Top, w.Right, max(Rect.h - w.Top - w.Bottom, 0)}, Color)
-	}
+	if w.Top > 0 do border_side(.Top, Rect, CornerRadius, w.Top, Color)
+	if w.Bottom > 0 do border_side(.Bottom, Rect, CornerRadius, w.Bottom, Color)
+	if w.Left > 0 do border_side(.Left, Rect, CornerRadius, w.Left, Color)
+	if w.Right > 0 do border_side(.Right, Rect, CornerRadius, w.Right, Color)
 }
 
 // draw_focus outlines node `i` when it owns the keyboard focus. The ring sits outside the rect, so
@@ -801,7 +893,7 @@ draw_node :: proc(i: u32) #no_bounds_check {
 	draw_focus(i)
 
 	if visible {
-		draw_background(n.rect, n.style.Background, corners)
+		draw_background(n.rect, n.style.Background, corners, n.style.BorderWidth)
 		draw_border(n.rect, n.style.BorderColor, n.style.BorderWidth, corners)
 	}
 
