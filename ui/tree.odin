@@ -99,6 +99,7 @@ State :: struct {
 	click_ids:   [MouseButton]ElementId,
 	focus_id:    ElementId,
 	tab_claim:   ElementId,
+	bar_grab:    bool,
 	drag:        ScrollDrag,
 	drag_drop:   DragDrop,
 	cursor:      CursorIcon,
@@ -166,6 +167,11 @@ FrameCount :: proc() -> u32 {
 // root node sized to the viewport. Must be paired with End.
 Begin :: proc() {
 	state.frame += 1
+
+	// The bar latch lives as long as the button that took it, so the release frame still knows the
+	// press belonged to the bar and does not report a click on the content.
+	if !MouseDown(.Left) && !MouseReleased(.Left) do state.bar_grab = false
+
 	event_begin()
 	scrollbar_update()
 	focus_begin()

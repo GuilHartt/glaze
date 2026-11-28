@@ -287,8 +287,9 @@ scrollbar :: proc(i: u32, Axis: ScrollAxis) -> (bar: Scrollbar, ok: bool) #no_bo
 }
 
 // scrollbar_update turns a press on a thumb into a drag and moves the offset while
-// the button stays down. The bar is drawn over the content, so a press on it claims
-// the hit, and the grab offset is kept so the thumb does not jump to the pointer.
+// the button stays down. The bar is not a node, so a press on it would otherwise land on the container
+// the content sits in and read as a press on that content; `state.bar_grab` records that the press
+// belongs to the bar, so `Pressed` and `Clicked` answer none for the content until the button is up.
 @(private)
 scrollbar_update :: proc() {
 	pos := MousePos()
@@ -308,6 +309,7 @@ scrollbar_update :: proc() {
 					axis = axis,
 					grab = (pos.y - bar.thumb.y) if axis == .Vertical else (pos.x - bar.thumb.x),
 				}
+				state.bar_grab = true
 				set_hover(u32(i))
 				state.press_ids[.Left] = n.id
 				return
