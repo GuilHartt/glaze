@@ -32,7 +32,7 @@ TextEdit :: proc(
 	}, Config.Disabled, .Column, loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled, Pressed = false)
-		ui.SetStyle(element, widget_style(&style.common, state, ui.Focused(element)))
+		ui.SetStyle(element, widget_style(&style.common, state))
 		widget_cursor(element, Config.Disabled, .IBeam)
 
 		edit := ui.Storage(element, text_state, destroy_text_state)

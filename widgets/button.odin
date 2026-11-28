@@ -12,7 +12,7 @@ ButtonStyle :: struct {
 // frame. A nil Style uses the theme's button style.
 Button :: proc(
 	Text:   string,
-	Config: ButtonConfig = {},
+	Config: WidgetConfig = {},
 	Style:  ^ButtonStyle = nil,
 	loc := #caller_location,
 ) -> bool {
@@ -23,7 +23,7 @@ Button :: proc(
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Justify = .Center, Align = .Center}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled)
-		ui.SetStyle(element, widget_style(&style.common, state, ui.Focused(element)))
+		ui.SetStyle(element, widget_style(&style.common, state))
 		widget_cursor(element, Config.Disabled)
 
 		ui.Label(Text, {Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})

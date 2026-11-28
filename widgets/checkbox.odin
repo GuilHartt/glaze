@@ -15,7 +15,7 @@ CheckboxStyle :: struct {
 Checkbox :: proc(
 	Text:    string,
 	Checked: ^bool,
-	Config:  CheckboxConfig = {},
+	Config:  WidgetConfig = {},
 	Style:   ^CheckboxStyle = nil,
 	loc := #caller_location,
 ) -> bool {
@@ -35,7 +35,7 @@ Checkbox :: proc(
 		ui.Custom(
 			draw_checkbox,
 			Config = {Width = ui.Fixed(style.Box), Height = ui.Fixed(style.Box), Hit = .Pass},
-			Style  = widget_style(&style.common, state, ui.Focused(element)),
+			Style  = widget_style(&style.common, state),
 			User   = box,
 		)
 		ui.Label(Text, {Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})

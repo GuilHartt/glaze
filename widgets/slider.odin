@@ -4,13 +4,12 @@ import "base:intrinsics"
 import "base:runtime"
 import ui "../ui"
 
-// SliderStyle is the slider's colors per state, plus the focus ring and the metrics. `Height` is
-// the thickness on the horizontal axis and the width on the vertical; `Gap` sits before the knob.
+// SliderStyle is the slider's colors per state, plus the metrics. `Height` is the thickness on the
+// horizontal axis and the width on the vertical; `Gap` sits before the knob.
 SliderStyle :: struct {
 	Track:       [WidgetState]ui.Color,
 	Fill:        [WidgetState]ui.Color,
 	Knob:        [WidgetState]ui.Color,
-	Ring:        ui.Color,
 	Height:      f32,
 	TrackHeight: f32,
 	KnobRadius:  f32,
@@ -18,7 +17,8 @@ SliderStyle :: struct {
 }
 
 // HSlider edits the numeric `Value` inside `Min`..`Max` and reports a change; an integer snaps
-// and steps by one. `Step` sizes the keys, zero meaning a hundredth of the range, and Shift times ten.
+// and steps by one. The slider fills its width and is as thick as the style says, unless `Config`
+// overrides either. `Step` sizes the keys, zero meaning a hundredth of the range, and Shift times ten.
 HSlider :: proc(
 	Value:    ^$T,
 	Min, Max: T,
@@ -27,12 +27,13 @@ HSlider :: proc(
 	loc := #caller_location,
 ) -> bool where intrinsics.type_is_ordered_numeric(T) {
 	style := Style if Style != nil else &theme.Slider
-	size := Config.Size.? or_else ui.Fill()
-	return slider(Value, Min, Max, Config.Step, size, ui.Fixed(style.Height), .Horizontal, style, Config.Disabled, loc)
+	width := Config.Width.? or_else ui.Fill()
+	height := Config.Height.? or_else ui.Fixed(style.Height)
+	return slider(Value, Min, Max, Config.Step, width, height, .Horizontal, style, Config.Disabled, loc)
 }
 
-// VSlider is HSlider on the vertical axis: `Min` sits at the bottom and `Max` at the top. `Size`
-// is the whole track, the widget is as thick as a horizontal slider, and the keys are the same.
+// VSlider is HSlider on the vertical axis: `Min` sits at the bottom and `Max` at the top. It fills
+// its height and is as wide as a horizontal slider is tall.
 VSlider :: proc(
 	Value:    ^$T,
 	Min, Max: T,
@@ -41,8 +42,9 @@ VSlider :: proc(
 	loc := #caller_location,
 ) -> bool where intrinsics.type_is_ordered_numeric(T) {
 	style := Style if Style != nil else &theme.Slider
-	size := Config.Size.? or_else ui.Fill()
-	return slider(Value, Min, Max, Config.Step, ui.Fixed(style.Height), size, .Vertical, style, Config.Disabled, loc)
+	width := Config.Width.? or_else ui.Fixed(style.Height)
+	height := Config.Height.? or_else ui.Fill()
+	return slider(Value, Min, Max, Config.Step, width, height, .Vertical, style, Config.Disabled, loc)
 }
 
 @(private="file")
@@ -118,10 +120,10 @@ slider :: proc(
 		if changed do Value^ = T(value)
 
 		visual := SliderVisual{
-			Track = Style.Track[state], Fill = Style.Fill[state], Knob = Style.Knob[state], Ring = Style.Ring,
+			Track = Style.Track[state], Fill = Style.Fill[state], Knob = Style.Knob[state],
 			Inset = Style.KnobRadius + Style.Gap, TrackHeight = Style.TrackHeight, KnobRadius = Style.KnobRadius,
 			T    = f32(clamp((value - low) / (high - low), 0, 1)) if high > low else 0,
-			Axis = Axis, Focused = ui.Focused(element),
+			Axis = Axis,
 		}
 
 		ui.Custom(draw_slider, {Width = ui.Fill(1), Height = ui.Fill(1), Hit = .Ignore}, {}, visual)
@@ -134,11 +136,10 @@ slider :: proc(
 // the knob sits, and the axis. It is copied into the frame, so it may be a local.
 @(private="file")
 SliderVisual :: struct {
-	Track, Fill, Knob, Ring:       ui.Color,
+	Track, Fill, Knob:             ui.Color,
 	Inset, TrackHeight, KnobRadius: f32,
 	T:                              f32,
 	Axis:                           SliderAxis,
-	Focused:                        bool,
 }
 
 // draw_slider paints the track, the filled part and the knob along the axis the slider runs.
@@ -168,9 +169,5 @@ draw_slider :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 			ui.AddRectFilled({track.x, knob, track.w, track.h * visual.T}, visual.Fill, ui.Corners(thickness / 2))
 		}
 		ui.AddCircleFilled({middle, knob}, visual.KnobRadius, visual.Knob)
-	}
-
-	if visual.Focused {
-		ui.AddRectStroke(Rect, visual.Ring, 1, ui.Corners(min(Rect.w, Rect.h) / 2))
 	}
 }
