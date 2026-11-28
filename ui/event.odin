@@ -36,9 +36,9 @@ HoveredId :: proc() -> ElementId {
 
 // Pressed reports whether `Element` took `Button` and has not been released, even when the pointer
 // has moved away. A press the scroll bar took answers none, so dragging a bar never reads as a press
-// on the content inside the box it belongs to. An `Element` of 0 targets the last element declared.
+// on the content of the box it belongs to. An `Element` of 0 targets the last element declared.
 Pressed :: proc(Element: ElementId = 0, Button: MouseButton = .Left) -> bool {
-	if state.bar_grab && Button == .Left do return false
+	if state.drag.id != 0 && Button == .Left do return false
 	return state.press_ids[Button] != 0 && target_id(Element) == state.press_ids[Button]
 }
 
@@ -59,7 +59,7 @@ press_owner :: proc() -> ElementId {
 // `Button`. A click the scroll bar took answers none, matching `Pressed`. An `Element` of 0 targets
 // the last element declared.
 Clicked :: proc(Element: ElementId = 0, Button: MouseButton = .Left) -> bool {
-	if state.bar_grab && Button == .Left do return false
+	if state.drag.id != 0 && Button == .Left do return false
 	return state.click_ids[Button] != 0 && target_id(Element) == state.click_ids[Button]
 }
 
