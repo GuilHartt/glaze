@@ -179,7 +179,7 @@ Begin :: proc() {
 	if press_owner() == 0 do state.cursor = .Arrow
 	append(&state.scopes, Scope{id = ROOT_SEED, node = NO_NODE})
 	size := viewport_size()
-	Open({Width = Fixed(size.x), Height = Fixed(size.y), Hit = .Pass}, {}, .Column)
+	OpenNode({Width = Fixed(size.x), Height = Fixed(size.y), Hit = .Pass}, {}, .Column)
 }
 
 // End finishes the frame: closes the implicit root, lays the tree out and builds the draw
@@ -187,9 +187,9 @@ Begin :: proc() {
 // frame can query the geometry of it. Must be paired with Begin.
 End :: proc() {
 	if len(state.scopes) != 2 || state.scopes[1].node == NO_NODE {
-		report("ui: unbalanced Open/Close, or an open PushId, at End")
+		report("ui: unbalanced OpenNode/CloseNode, or an open PushId, at End")
 	}
-	Close()
+	CloseNode()
 	draw_begin_frame()
 	layout()
 	draw_build()
@@ -197,10 +197,12 @@ End :: proc() {
 	input_end_frame()
 }
 
-// Open opens a new node and makes it the parent of everything declared until the matching
-// Close, with an id derived from its parent and the call site. Prefer Row/Column for the common
+// OpenNode opens a new node and makes it the parent of everything declared until the matching
+// CloseNode, with an id derived from its parent and the call site. It is the primitive a widget builds
+// on: the widget opens the node and carries `deferred_none = CloseNode` itself, so the scope it hands
+// the caller is the block around the widget's own call. Prefer Row/Column/Floating for the common
 // cases.
-Open :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, Direction: Direction = .Row, loc := #caller_location) -> ElementId {
+OpenNode :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, Direction: Direction = .Row, loc := #caller_location) -> ElementId {
 	parent := &state.scopes[len(state.scopes)-1]
 	node_id := id_mix(parent.id, site_id(loc))
 
@@ -210,15 +212,15 @@ Open :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, Direction: Dire
 	return node_id
 }
 
-// Close pops the current node, finalizing its subtree. Calls must nest in strict LIFO order.
-Close :: proc() #no_bounds_check {
+// CloseNode pops the current node, finalizing its subtree. Calls must nest in strict LIFO order.
+CloseNode :: proc() #no_bounds_check {
 	if len(state.scopes) <= 1 {
-		report("ui: Close without a matching Open")
+		report("ui: CloseNode without a matching OpenNode")
 		return
 	}
 	scope := pop(&state.scopes)
 	if scope.node == NO_NODE {
-		report("ui: Close called while a PushId is open")
+		report("ui: CloseNode called while a PushId is open")
 		return
 	}
 	state.nodes[scope.node].subtree_end = u32(len(state.nodes))
@@ -293,17 +295,17 @@ PopId :: proc() {
 
 // Row opens a node that lays its children out left to right, as `if Row(...) { ... }`. The
 // node closes at the end of the block.
-@(require_results, deferred_none = Close)
+@(require_results, deferred_none = CloseNode)
 Row :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, loc := #caller_location) -> bool {
-	Open(Config, Style, .Row, loc)
+	OpenNode(Config, Style, .Row, loc)
 	return true
 }
 
 // Column opens a node that lays its children out top to bottom, as `if Column(...) { ... }`.
 // The node closes at the end of the block.
-@(require_results, deferred_none = Close)
+@(require_results, deferred_none = CloseNode)
 Column :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, loc := #caller_location) -> bool {
-	Open(Config, Style, .Column, loc)
+	OpenNode(Config, Style, .Column, loc)
 	return true
 }
 
@@ -344,8 +346,9 @@ current_parent :: proc() -> u32 {
 
 // Floating opens a node out of the flow at `Offset` from `Anchor`, painted and hit above the
 // tree. `Pivot` picks the point of the float that lands on the anchor, and the rect is clamped
-// to the viewport. The block is its scope, and `LastId` is its id.
-@(require_results, deferred_none = Close)
+// to the viewport. The block is its scope, and `LastId` is its id. A widget that owns the float
+// itself opens it with `OpenNode` and `FloatNode`, and carries the deferral its own way.
+@(require_results, deferred_none = CloseNode)
 Floating :: proc(
 	Anchor:    Anchor = AnchorKind.Parent,
 	Offset:    Vec2 = {},
@@ -356,7 +359,24 @@ Floating :: proc(
 	loc := #caller_location,
 ) -> bool #no_bounds_check {
 	parent := current_parent()
-	Open(Config, Style, Direction, loc)
+	OpenNode(Config, Style, Direction, loc)
+	float_node(parent, Anchor, Offset, Pivot)
+	return true
+}
+
+// FloatNode takes the node just opened out of the flow, placing it at `Offset` from `Anchor`. It is
+// what a widget uses to build its own float, after `OpenNode` and before the block its caller writes.
+FloatNode :: proc(Anchor: Anchor = AnchorKind.Parent, Offset: Vec2 = {}, Pivot: Vec2 = {}) #no_bounds_check {
+	if len(state.nodes) == 0 {
+		report("ui: FloatNode without a matching OpenNode")
+		return
+	}
+	float_node(current_parent(), Anchor, Offset, Pivot)
+}
+
+// float_node records the last node as a float declared in `parent`.
+@(private="file")
+float_node :: proc(parent: u32, Anchor: Anchor, Offset: Vec2, Pivot: Vec2) #no_bounds_check {
 	state.nodes[len(state.nodes) - 1].floating = true
 	append(&state.floats, Float{
 		node   = u32(len(state.nodes) - 1),
@@ -365,13 +385,12 @@ Floating :: proc(
 		offset = Offset,
 		pivot  = Pivot,
 	})
-	return true
 }
 
 // Label adds a text leaf and returns its id, so it can be the target of Hovered/Clicked. `Config`
 // is the box, and `Style` paints it and the text inside.
 Label :: proc(Text: string, Config: ElementConfig = {}, Style: LabelStyle = {}, loc := #caller_location) -> ElementId #no_bounds_check {
-	node_id := Open({base = Config}, Style.Box, loc = loc)
+	node_id := OpenNode({base = Config}, Style.Box, loc = loc)
 	state.nodes[len(state.nodes)-1].content = TextContent{
 		text      = Text,
 		font      = Style.Font,
@@ -383,20 +402,20 @@ Label :: proc(Text: string, Config: ElementConfig = {}, Style: LabelStyle = {}, 
 		align     = Style.TextAlign,
 		valign    = Style.VerticalAlign,
 	}
-	Close()
+	CloseNode()
 	return node_id
 }
 
 // Image adds an image leaf and returns its id. `Config` is the box, defaulting to the texture
 // size, and `Style` paints the box and the texture.
 Image :: proc(Handle: Texture, Config: ElementConfig = {}, Style: ImageStyle = {}, loc := #caller_location) -> ElementId #no_bounds_check {
-	node_id := Open({base = Config}, Style.Box, loc = loc)
+	node_id := OpenNode({base = Config}, Style.Box, loc = loc)
 	state.nodes[len(state.nodes)-1].content = ImageContent{
 		handle = Handle,
 		tint   = Style.Tint.? or_else {255, 255, 255, 255},
 		fit    = Style.Fit,
 	}
-	Close()
+	CloseNode()
 	return node_id
 }
 
@@ -414,7 +433,7 @@ Custom :: proc(
 	// guarantees for the buffer itself.
 	ALIGN :: 16
 
-	node_id := Open({base = Config}, Style, loc = loc)
+	node_id := OpenNode({base = Config}, Style, loc = loc)
 	content := CustomContent{Fn = Fn}
 
 	if User != nil {
@@ -429,7 +448,7 @@ Custom :: proc(
 	}
 
 	state.nodes[len(state.nodes) - 1].content = content
-	Close()
+	CloseNode()
 	return node_id
 }
 

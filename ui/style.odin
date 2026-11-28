@@ -71,6 +71,14 @@ ScrollbarStyle :: struct {
 	Gap:          f32,
 }
 
+// FocusStyle is how the ring around the focused element paints. `Gap` keeps the stroke off the box,
+// and the ring sits outside it, so the focus never takes layout space.
+FocusStyle :: struct {
+	Color: Color,
+	Width: f32,
+	Gap:   f32,
+}
+
 // Hex returns the color of the 0xRRGGBB value `Rgb`, with `Alpha` as its alpha channel.
 Hex :: #force_inline proc "contextless" (Rgb: u32, Alpha: u8 = 255) -> Color {
 	return {u8(Rgb >> 16), u8(Rgb >> 8), u8(Rgb), Alpha}

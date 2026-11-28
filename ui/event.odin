@@ -102,7 +102,8 @@ ClearFocus :: proc() {
 }
 
 // ClaimTab makes `Element` keep a plain Tab as input instead of letting it move the focus, until the
-// next frame. Ctrl+Tab and Shift+Tab still walk. An `Element` of 0 targets the last element declared.
+// next frame. Shift+Tab and Ctrl+Tab still walk, so the claim never traps the focus. An `Element` of
+// 0 targets the last element declared.
 ClaimTab :: proc(Element: ElementId = 0) {
 	state.tab_claim = target_id(Element)
 }
@@ -275,27 +276,63 @@ next_focus :: proc(Current: ElementId, Back: bool) -> ElementId {
 	return 0
 }
 
-// focus_begin takes the focus for a left press on a focusable element, clears it on a press
-// anywhere else, and moves it with Tab. Shift+Tab walks back, and an element that claimed the Tab
-// keeps it.
+// DEFAULT_FOCUS is how the ring paints until the host sets its own.
+@(private="file")
+DEFAULT_FOCUS :: FocusStyle{Color = {255, 255, 255, 90}, Width = 1, Gap = 2}
+
+// focus_style is how the ring around the focused element paints.
+@(private)
+focus_style: FocusStyle = DEFAULT_FOCUS
+
+// SetFocusStyle replaces the ring around the focused element. Without a style it goes back to the
+// default one.
+SetFocusStyle :: proc(Style: FocusStyle = DEFAULT_FOCUS) {
+	if Style.Width < 0 || Style.Gap < 0 {
+		report("ui: focus ring width and gap cannot be negative")
+		return
+	}
+	focus_style = Style
+}
+
+// CurrentFocusStyle returns the ring around the focused element.
+CurrentFocusStyle :: proc() -> FocusStyle {
+	return focus_style
+}
+
+// focus_target returns the nearest focusable ancestor of node `i`, itself included, so a press on a
+// row inside a focusable group focuses the group. It answers 0 when the chain holds nothing that
+// takes the focus.
+@(private="file")
+focus_target :: proc(Index: u32) -> ElementId #no_bounds_check {
+	i := Index
+	for i != NO_NODE {
+		if int(i) >= len(state.prev) do return 0
+		if state.nodes[i].config.Focusable do return state.nodes[i].id
+		i = state.prev[i].parent
+	}
+	return 0
+}
+
+// focus_begin takes the focus for a left press on a focusable element or inside one, clears it on a
+// press anywhere else, and moves it with Tab. Shift+Tab walks back, a plain Tab walks unless the
+// focused element claimed it, and Ctrl+Tab is the escape of a claiming element, so every other
+// element leaves Ctrl+Tab to its widget.
 @(private)
 focus_begin :: proc() {
 	if MousePressed(.Left) {
-		if i := node_of(state.press_ids[.Left]); i != NO_NODE && state.nodes[i].config.Focusable {
-			state.focus_id = state.nodes[i].id
-		} else {
-			state.focus_id = 0
-		}
+		state.focus_id = focus_target(node_of(state.press_ids[.Left]))
 	}
 
 	if !KeyPressed(.Tab) do return
 
-	// Ctrl and Shift always walk the focus, so a tab-taking element is still reachable.
-	if !ModifierDown(.Ctrl) && !ModifierDown(.Shift) &&
-	   state.focus_id != 0 && state.tab_claim == state.focus_id {
+	claimed := state.focus_id != 0 && state.tab_claim == state.focus_id
+	ctrl, shift := ModifierDown(.Ctrl), ModifierDown(.Shift)
+	if shift {
+		if ctrl do return
+	} else if claimed != ctrl {
 		return
 	}
-	state.focus_id = next_focus(state.focus_id, ModifierDown(.Shift))
+	state.focus_id = next_focus(state.focus_id, shift)
 }
 
 // PAYLOAD_MAX is the largest drag payload that travels inline, in bytes. Larger data goes by a

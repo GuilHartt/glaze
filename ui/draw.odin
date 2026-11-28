@@ -451,13 +451,19 @@ MITER_LIMIT :: 4
 @(private="file")
 MITER_MIN :: 0.0001
 
+// EDGE_MIN is the shortest edge whose direction carries meaning. Below it the two points are the seam
+// between two tessellated arcs, where the direction is noise, so the edge contributes no normal.
+@(private="file")
+EDGE_MIN :: 0.0001
+
 // edge_normal returns the outward unit normal of the edge from `A` to `B`, for a path that winds
-// clockwise on a y-down screen. It is zero when the two points coincide.
+// clockwise on a y-down screen. It is zero when the edge is shorter than EDGE_MIN, which keeps a
+// degenerate edge from feeding a NaN into the path.
 @(private="file")
 edge_normal :: #force_inline proc(A, B: Vec2) -> Vec2 {
 	d := B - A
 	length := math.sqrt(d.x * d.x + d.y * d.y)
-	if length <= 0 do return {}
+	if length <= EDGE_MIN do return {}
 	return {d.y / length, -d.x / length}
 }
 
@@ -761,6 +767,25 @@ draw_border :: proc(Rect: Rect, Color: Color, Width: Edges, CornerRadius: Corner
 	}
 }
 
+// draw_focus outlines node `i` when it owns the keyboard focus. The ring sits outside the rect, so
+// it never takes layout space and focusing an element never reflows what is inside it.
+@(private="file")
+draw_focus :: proc(i: u32) #no_bounds_check {
+	n := &state.nodes[i]
+	if state.focus_id == 0 || n.id != state.focus_id || !n.config.Focusable do return
+
+	grow := focus_style.Gap + focus_style.Width
+	ring := Rect{n.rect.x - grow, n.rect.y - grow, n.rect.w + grow * 2, n.rect.h + grow * 2}
+	if !RectOverlaps(ring, list.clip) do return
+
+	corners := n.style.CornerRadius
+	corners.TopLeft += grow
+	corners.TopRight += grow
+	corners.BottomRight += grow
+	corners.BottomLeft += grow
+	AddRectStroke(ring, focus_style.Color, focus_style.Width, corners)
+}
+
 // draw_node emits node i and then its subtree. A node that clips pushes its inner rect
 // before its content and children, so everything inside is cut to it.
 @(private="file")
@@ -773,6 +798,7 @@ draw_node :: proc(i: u32) #no_bounds_check {
 	bw := max(b.Left, b.Right, b.Top, b.Bottom) / 2
 	visible := RectOverlaps({n.rect.x - bw, n.rect.y - bw, n.rect.w + bw * 2, n.rect.h + bw * 2}, list.clip)
 	corners := n.style.CornerRadius
+	draw_focus(i)
 
 	if visible {
 		draw_background(n.rect, n.style.Background, corners)
