@@ -48,7 +48,7 @@ TextInput :: proc(
 			if edit.Blink >= 1 do edit.Blink -= 1
 
 			caret_before, anchor_before := edit.Caret, edit.Anchor
-			changed, submitted = text_input_keys(Text, edit, {
+			changed, submitted = text_keys(Text, edit, {}, {
 				MaxChars = Config.MaxChars, Filter = Config.Filter, ReadOnly = Config.ReadOnly, Mask = Config.Mask,
 			})
 			if changed {
@@ -149,76 +149,6 @@ mask_display :: proc(Text: []u8, Mask: rune, State: ^text_state) -> (string, int
 display_at :: proc(Text: []u8, At, MaskSize: int) -> int {
 	if MaskSize == 0 do return At
 	return utf8.rune_count(Text[:clamp(At, 0, len(Text))]) * MaskSize
-}
-
-// text_input_keys applies the editing keys a focused single-line field takes and reports a change
-// and a submit.
-@(private="file")
-text_input_keys :: proc(Text: ^[dynamic]u8, State: ^text_state, Keys: TextKeys) -> (changed, submitted: bool) {
-	caret, anchor := State.Caret, State.Anchor
-	buffer := Text^[:]
-	shift := ui.ModifierDown(.Shift)
-
-	if (ui.ModifierDown(.Ctrl) || ui.ModifierDown(.Super)) && !ui.ModifierDown(.Alt) {
-		switch {
-		case ui.KeyPressed(.A):
-			State.Anchor, State.Caret = 0, len(buffer)
-		case ui.KeyPressed(.C):
-			if Keys.Mask == 0 do copy_selection(buffer, State)
-		case ui.KeyPressed(.X):
-			if !Keys.ReadOnly && Keys.Mask == 0 && copy_selection(buffer, State) do changed = erase(Text, State, .RuneBack)
-		case ui.KeyPressed(.V):
-			if !Keys.ReadOnly do changed = insert_text(Text, State, line_text(ui.GetClipboard(), Keys), Keys.MaxChars)
-		case ui.KeyPressed(.Backspace, true):
-			if !Keys.ReadOnly do changed = erase(Text, State, .WordBack)
-		case ui.KeyPressed(.Delete, true):
-			if !Keys.ReadOnly do changed = erase(Text, State, .WordForward)
-		case ui.KeyPressed(.Left, true):
-			step_caret(buffer, State, .WordBack, shift)
-		case ui.KeyPressed(.Right, true):
-			step_caret(buffer, State, .WordForward, shift)
-		case ui.KeyPressed(.Home):
-			move_caret(State, 0, shift)
-		case ui.KeyPressed(.End):
-			move_caret(State, len(buffer), shift)
-		case ui.KeyPressed(.Enter):
-			submitted = true
-			State.Active = false
-			ui.ClearFocus()
-		}
-	} else {
-		switch {
-		case ui.KeyPressed(.Left, true):  step_caret(buffer, State, .RuneBack, shift)
-		case ui.KeyPressed(.Right, true): step_caret(buffer, State, .RuneForward, shift)
-		case ui.KeyPressed(.Home): move_caret(State, 0, shift)
-		case ui.KeyPressed(.End):  move_caret(State, len(buffer), shift)
-		case ui.KeyPressed(.Backspace, true):
-			if !Keys.ReadOnly do changed = erase(Text, State, .RuneBack)
-		case ui.KeyPressed(.Delete, true):
-			if !Keys.ReadOnly do changed = erase(Text, State, .RuneForward)
-		case ui.KeyPressed(.Enter):
-			submitted = true
-			State.Active = false
-			ui.ClearFocus()
-		case ui.KeyPressed(.Escape):
-			if !Keys.ReadOnly && string(Text^[:]) != string(State.Original[:]) {
-				clear(Text)
-				append(Text, ..State.Original[:])
-				State.Caret, State.Anchor = len(Text^), len(Text^)
-				State.Want = -1
-				changed = true
-			}
-			State.Active = false
-			ui.ClearFocus()
-		}
-
-		if typed := ui.TextInput(); !Keys.ReadOnly && len(typed) > 0 {
-			changed = insert_text(Text, State, line_text(typed, Keys), Keys.MaxChars) || changed
-		}
-	}
-
-	if changed || State.Caret != caret || State.Anchor != anchor do State.Blink = 0
-	return changed, submitted
 }
 
 // draw_text_input paints the line, the selection, the caret and the placeholder inside the box.

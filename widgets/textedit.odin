@@ -62,8 +62,9 @@ TextEdit :: proc(
 			if edit.Blink >= 1 do edit.Blink -= 1
 
 			caret_before, anchor_before := edit.Caret, edit.Anchor
-			changed, submitted = text_edit_keys(Text, edit, lines, view, style.Font, style.FontSize, {
-				MaxChars = Config.MaxChars, Filter = Config.Filter, ReadOnly = Config.ReadOnly, First = first,
+			changed, submitted = text_keys(Text, edit, {Lines = lines, View = view, Font = style.Font, Size = style.FontSize}, {
+				MaxChars = Config.MaxChars, Filter = Config.Filter, ReadOnly = Config.ReadOnly,
+				First = first, Multiline = true,
 			})
 			if changed do block, lines = text_edit_lines(Text^[:], edit, view.w, style.Font, style.FontSize, wrap)
 
@@ -180,98 +181,6 @@ content_size :: proc(Lines: []ui.Line, LineHeight: f32) -> ui.Vec2 {
 over_text :: proc(View: ui.Rect, Pos: ui.Vec2, Horizontal: bool) -> bool {
 	if View.w <= 0 || View.h <= 0 do return false
 	return Pos.x < View.x + View.w && (!Horizontal || Pos.y < View.y + View.h)
-}
-
-// text_edit_keys applies the editing keys a focused multi-line editor takes and reports a change
-// and a submit.
-@(private="file")
-text_edit_keys :: proc(
-	Text:  ^[dynamic]u8,
-	State: ^text_state,
-	Lines: []ui.Line,
-	View:  ui.Rect,
-	Font:  ui.Font,
-	Size:  f32,
-	Keys:  TextKeys,
-) -> (changed, submitted: bool) {
-	caret, anchor := State.Caret, State.Anchor
-	shift := ui.ModifierDown(.Shift)
-	lh := line_height(Font, Size)
-
-	if (ui.ModifierDown(.Ctrl) || ui.ModifierDown(.Super)) && !ui.ModifierDown(.Alt) {
-		switch {
-		case ui.KeyPressed(.A):
-			State.Anchor, State.Caret = 0, len(Text)
-		case ui.KeyPressed(.C):
-			copy_selection(Text^[:], State)
-		case ui.KeyPressed(.X):
-			if !Keys.ReadOnly && copy_selection(Text^[:], State) do changed = erase(Text, State, .RuneBack)
-		case ui.KeyPressed(.V):
-			if !Keys.ReadOnly do changed = insert_text(Text, State, input_text(ui.GetClipboard(), Keys), Keys.MaxChars)
-		case ui.KeyPressed(.Backspace, true):
-			if !Keys.ReadOnly do changed = erase(Text, State, .WordBack)
-		case ui.KeyPressed(.Delete, true):
-			if !Keys.ReadOnly do changed = erase(Text, State, .WordForward)
-		case ui.KeyPressed(.Left, true):
-			step_caret(Text^[:], State, .WordBack, shift)
-		case ui.KeyPressed(.Right, true):
-			step_caret(Text^[:], State, .WordForward, shift)
-		case ui.KeyPressed(.Home):
-			move_caret(State, 0, shift)
-		case ui.KeyPressed(.End):
-			move_caret(State, len(Text), shift)
-		case ui.KeyPressed(.Enter):
-			submitted = true
-			State.Active = false
-			ui.ClearFocus()
-		}
-	} else {
-		line := Lines[line_at(Lines, State.Caret)]
-		page := max(int(View.h / lh) - 1, 1)
-		switch {
-		case ui.KeyPressed(.Left, true):
-			step_caret(Text^[:], State, .RuneBack, shift)
-		case ui.KeyPressed(.Right, true):
-			step_caret(Text^[:], State, .RuneForward, shift)
-		case ui.KeyPressed(.Up, true):
-			move_line(string(Text^[:]), Lines, State, -1, shift, Font, Size)
-		case ui.KeyPressed(.Down, true):
-			move_line(string(Text^[:]), Lines, State, 1, shift, Font, Size)
-		case ui.KeyPressed(.PageUp, true):
-			move_line(string(Text^[:]), Lines, State, -page, shift, Font, Size)
-		case ui.KeyPressed(.PageDown, true):
-			move_line(string(Text^[:]), Lines, State, page, shift, Font, Size)
-		case ui.KeyPressed(.Home):
-			move_caret(State, int(line.Start), shift)
-		case ui.KeyPressed(.End):
-			move_caret(State, int(line.End), shift)
-		case ui.KeyPressed(.Tab, true):
-			if !Keys.ReadOnly && !Keys.First && !shift do changed = insert_text(Text, State, "\t", Keys.MaxChars)
-		case ui.KeyPressed(.Backspace, true):
-			if !Keys.ReadOnly do changed = erase(Text, State, .RuneBack)
-		case ui.KeyPressed(.Delete, true):
-			if !Keys.ReadOnly do changed = erase(Text, State, .RuneForward)
-		case ui.KeyPressed(.Enter):
-			changed = insert_text(Text, State, "\n", Keys.MaxChars)
-		case ui.KeyPressed(.Escape):
-			if !Keys.ReadOnly && string(Text^[:]) != string(State.Original[:]) {
-				clear(Text)
-				append(Text, ..State.Original[:])
-				State.Caret, State.Anchor = len(Text^), len(Text^)
-				State.Want = -1
-				changed = true
-			}
-			State.Active = false
-			ui.ClearFocus()
-		}
-
-		if typed := ui.TextInput(); !Keys.ReadOnly && len(typed) > 0 {
-			changed = insert_text(Text, State, input_text(typed, Keys), Keys.MaxChars) || changed
-		}
-	}
-
-	if changed || State.Caret != caret || State.Anchor != anchor do State.Blink = 0
-	return changed, submitted
 }
 
 // draw_text_edit paints the visible lines, the selection, the caret and the placeholder.

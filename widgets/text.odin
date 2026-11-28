@@ -68,14 +68,27 @@ destroy_text_state :: proc(Value: rawptr) {
 	delete(State.Lines)
 }
 
-// TextKeys is what a keymap needs besides the text and the state.
+// TextKeys is what the key handling needs besides the text and the state. `Multiline` is what tells a
+// field from an editor: it decides whether Enter breaks a line, whether Up and Down walk the lines and
+// whether Tab types a tab instead of moving the focus.
 @(private)
 TextKeys :: struct {
-	MaxChars: int,
-	Filter:   CharFilter,
-	ReadOnly: bool,
-	Mask:     rune,
-	First:    bool,
+	MaxChars:  int,
+	Filter:    CharFilter,
+	ReadOnly:  bool,
+	Mask:      rune,
+	First:     bool,
+	Multiline: bool,
+}
+
+// TextLayout is what moving the caret needs beyond the text itself: the wrapped lines, the view they
+// are seen through, and the font they were measured with. A single-line field passes none of it.
+@(private)
+TextLayout :: struct {
+	Lines: []ui.Line,
+	View:  ui.Rect,
+	Font:  ui.Font,
+	Size:  f32,
 }
 
 // selection returns the selected byte range, ordered so start <= end.
@@ -435,11 +448,133 @@ filter_text :: proc(Value: string, Filter: CharFilter, Multiline: bool) -> strin
 	return string(filtered[:])
 }
 
-// input_text returns `Value` as a multi-line field takes it: filtered, without the carriage
-// returns a pasted CRLF carries.
+// text_keys applies the editing keys a focused text widget takes, and reports a change and a submit.
+// One routine serves the field and the editor: `Keys.Multiline` picks Enter breaking a line and Up and
+// Down walking them, and `Layout` carries the lines a caret move needs, which a field leaves empty.
 @(private)
-input_text :: proc(Value: string, Keys: TextKeys) -> string {
-	return filter_text(Value, Keys.Filter, true)
+text_keys :: proc(
+	Text:   ^[dynamic]u8,
+	State:  ^text_state,
+	Layout: TextLayout,
+	Keys:   TextKeys,
+) -> (changed, submitted: bool) {
+	caret, anchor := State.Caret, State.Anchor
+	shift := ui.ModifierDown(.Shift)
+	buffer := Text^[:]
+
+	if (ui.ModifierDown(.Ctrl) || ui.ModifierDown(.Super)) && !ui.ModifierDown(.Alt) {
+		switch {
+		case ui.KeyPressed(.A):
+			State.Anchor, State.Caret = 0, len(buffer)
+		case ui.KeyPressed(.C):
+			if Keys.Mask == 0 do copy_selection(buffer, State)
+		case ui.KeyPressed(.X):
+			if !Keys.ReadOnly && Keys.Mask == 0 && copy_selection(buffer, State) {
+				changed = erase(Text, State, .RuneBack)
+			}
+		case ui.KeyPressed(.V):
+			if !Keys.ReadOnly {
+				changed = insert_text(Text, State, pasted(ui.GetClipboard(), Keys), Keys.MaxChars)
+			}
+		case ui.KeyPressed(.Backspace, true):
+			if !Keys.ReadOnly do changed = erase(Text, State, .WordBack)
+		case ui.KeyPressed(.Delete, true):
+			if !Keys.ReadOnly do changed = erase(Text, State, .WordForward)
+		case ui.KeyPressed(.Left, true):
+			step_caret(buffer, State, .WordBack, shift)
+		case ui.KeyPressed(.Right, true):
+			step_caret(buffer, State, .WordForward, shift)
+		case ui.KeyPressed(.Home):
+			move_caret(State, 0, shift)
+		case ui.KeyPressed(.End):
+			move_caret(State, len(buffer), shift)
+		case ui.KeyPressed(.Enter):
+			submitted = true
+			State.Active = false
+			ui.ClearFocus()
+		}
+		return text_keys_done(State, caret, anchor, changed, submitted)
+	}
+
+	// The line the caret sits in is what Home, End and the line moves work against. A field holds one
+	// line, so it stands in as the whole buffer.
+	lines := Layout.Lines
+	if !Keys.Multiline || len(lines) == 0 {
+		lines = []ui.Line{{Start = 0, End = u32(len(buffer)), Width = .0}}
+	}
+	line := lines[line_at(lines, State.Caret)]
+
+	switch {
+	case ui.KeyPressed(.Left, true):
+		step_caret(buffer, State, .RuneBack, shift)
+	case ui.KeyPressed(.Right, true):
+		step_caret(buffer, State, .RuneForward, shift)
+	case Keys.Multiline && ui.KeyPressed(.Up, true):
+		move_line(string(buffer), lines, State, -1, shift, Layout.Font, Layout.Size)
+	case Keys.Multiline && ui.KeyPressed(.Down, true):
+		move_line(string(buffer), lines, State, 1, shift, Layout.Font, Layout.Size)
+	case Keys.Multiline && ui.KeyPressed(.PageUp, true):
+		move_line(string(buffer), lines, State, -page_rows(Layout), shift, Layout.Font, Layout.Size)
+	case Keys.Multiline && ui.KeyPressed(.PageDown, true):
+		move_line(string(buffer), lines, State, page_rows(Layout), shift, Layout.Font, Layout.Size)
+	case ui.KeyPressed(.Home):
+		move_caret(State, int(line.Start), shift)
+	case ui.KeyPressed(.End):
+		move_caret(State, int(line.End), shift)
+	case Keys.Multiline && ui.KeyPressed(.Tab, true):
+		if !Keys.ReadOnly && !Keys.First && !shift {
+			changed = insert_text(Text, State, "\t", Keys.MaxChars)
+		}
+	case ui.KeyPressed(.Backspace, true):
+		if !Keys.ReadOnly do changed = erase(Text, State, .RuneBack)
+	case ui.KeyPressed(.Delete, true):
+		if !Keys.ReadOnly do changed = erase(Text, State, .RuneForward)
+	case Keys.Multiline && ui.KeyPressed(.Enter):
+		changed = insert_text(Text, State, "\n", Keys.MaxChars)
+	case ui.KeyPressed(.Enter):
+		submitted = true
+		State.Active = false
+		ui.ClearFocus()
+	case ui.KeyPressed(.Escape):
+		if !Keys.ReadOnly && string(buffer) != string(State.Original[:]) {
+			clear(Text)
+			append(Text, ..State.Original[:])
+			State.Caret, State.Anchor = len(buffer), len(buffer)
+			State.Want = -1
+			changed = true
+		}
+		State.Active = false
+		ui.ClearFocus()
+	}
+
+	if typed := ui.TextInput(); !Keys.ReadOnly && len(typed) > 0 {
+		changed = insert_text(Text, State, pasted(typed, Keys), Keys.MaxChars) || changed
+	}
+	return text_keys_done(State, caret, anchor, changed, submitted)
+}
+
+// text_keys_done resets the blink when the text or the selection moved, so a keystroke shows the caret
+// again, and hands the two answers back.
+@(private="file")
+text_keys_done :: proc(State: ^text_state, Caret, Anchor: int, Changed, Submitted: bool) -> (bool, bool) {
+	if Changed || State.Caret != Caret || State.Anchor != Anchor do State.Blink = 0
+	return Changed, Submitted
+}
+
+// page_rows returns how many lines a PageUp or a PageDown covers, at least one.
+@(private="file")
+page_rows :: proc(Layout: TextLayout) -> int {
+	lh := line_height(Layout.Font, Layout.Size)
+	if lh <= 0 do return 1
+	return max(int(Layout.View.h / lh) - 1, 1)
+}
+
+// pasted returns `Value` as the widget takes it: filtered, and cut to one line unless the widget is an
+// editor, which keeps the newlines it carries.
+@(private)
+pasted :: proc(Value: string, Keys: TextKeys) -> string {
+	if Keys.Multiline do return filter_text(Value, Keys.Filter, true)
+	return filter_text(one_line(Value), Keys.Filter, false)
 }
 
 // one_line returns the part of `Text` before the first newline, since a single-line field holds
@@ -450,10 +585,4 @@ one_line :: proc(Text: string) -> string {
 		if c == '\n' || c == '\r' do return Text[:i]
 	}
 	return Text
-}
-
-// line_text returns `Value` as a single-line field takes it: its first row, filtered.
-@(private)
-line_text :: proc(Value: string, Keys: TextKeys) -> string {
-	return filter_text(one_line(Value), Keys.Filter, false)
 }
