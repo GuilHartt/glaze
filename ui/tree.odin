@@ -420,6 +420,13 @@ Image :: proc(Handle: Texture, Config: ElementConfig = {}, Style: ImageStyle = {
 	return node_id
 }
 
+// Glyph adds an icon leaf and returns its id, so an icon is a node with its own rect and its own
+// hover and click. It is the Label of the icon set: `Config` is the box, `Style` paints it and the
+// glyph inside.
+Glyph :: proc(Value: Icon, Config: ElementConfig = {}, Style: GlyphStyle = {}, loc := #caller_location) -> ElementId #no_bounds_check {
+	return Label(IconText(Value), Config, {Box = Style.Box, Color = Style.Color, Size = Style.Size}, loc = loc)
+}
+
 // Custom adds a leaf whose look is `Fn` and returns its id, so it needs no Row or Column around
 // it. `Config` is the box, defaulting to fill the parent. `User` is a value copied into the frame
 // buffer, which the callback reads at draw time, so it may be a local of the declaring call.

@@ -7,7 +7,7 @@ import ui "../ui"
 DropDownStyle :: struct {
 	using common: WidgetStyle,
 	Item:        [WidgetState]ui.Color,
-	Chevron:     ui.Color,
+	Chevron:     [WidgetState]ui.Color,
 	Gap:         f32,
 }
 
@@ -50,7 +50,7 @@ DropDown :: proc(
 		}
 
 		ui.Label(Items[Selected^], {Width = ui.Fill(), Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})
-		ui.Custom(draw_chevron, {Width = ui.Fixed(9), Height = ui.Fixed(9), Hit = .Pass}, {}, style.Chevron)
+		ui.Glyph(.ChevronDown, {Width = ui.Fixed(16), Height = ui.Fixed(16), Hit = .Pass}, {Color = style.Chevron[state], Size = 16})
 
 		if drop.Open && !Config.Disabled {
 			changed = drop_list(element, drop, Selected, Items, style, !opened && ui.Focused(element))
@@ -107,18 +107,4 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 DropState :: struct {
 	Open:      bool,
 	Highlight: int,
-}
-
-// draw_chevron paints the caret that marks the box as a list. Both strokes are one polyline, so the
-// tessellator miters the vertex instead of overlapping two segments and leaving a seam there.
-@(private="file")
-draw_chevron :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
-	color := (^ui.Color)(User)
-	thickness := max(Rect.w * 0.15, 1)
-	points := [3]ui.Vec2{
-		{Rect.x + Rect.w * 0.2, Rect.y + Rect.h * 0.36},
-		{Rect.x + Rect.w * 0.5, Rect.y + Rect.h * 0.64},
-		{Rect.x + Rect.w * 0.8, Rect.y + Rect.h * 0.36},
-	}
-	ui.AddPolygonStroke(points[:], color^, thickness, Closed = false)
 }

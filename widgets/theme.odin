@@ -163,7 +163,12 @@ DefaultTheme :: proc() -> Theme {
 			.Pressed = value.Color[.SurfacePressed],
 			.Disable = {},
 		},
-		Chevron = value.Color[.Muted],
+		Chevron = {
+			.Default = value.Color[.Muted],
+			.Hovered = value.Color[.Text],
+			.Pressed = value.Color[.Text],
+			.Disable = value.Color[.Disabled],
+		},
 		Gap     = value.Metric[.Gap],
 	}
 
