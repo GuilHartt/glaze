@@ -31,7 +31,7 @@ TextEdit :: proc(
 		Scroll = Config.Scroll.? or_else ui.Scroll{Vertical = .Reserve, Horizontal = .Auto},
 	}, Config.Disabled, .Column, loc) {
 		element := ui.LastId()
-		state := widget_state(element, Config.Disabled, Pressed = false)
+		state := widget_state(element, Config.Disabled, Activated = false)
 		ui.SetStyle(element, widget_style(&style.common, state))
 		widget_cursor(element, Config.Disabled, .IBeam)
 

@@ -292,14 +292,16 @@ widget_box :: proc(Config: ui.ContainerConfig, Disabled: bool, Direction: ui.Dir
 	return true
 }
 
-// widget_state picks the state a widget paints for from the interaction of `Element`. `Pressed` says
-// whether a press paints, which a text field turns off since a click only places the caret.
+// widget_state picks the state a widget paints for from the interaction of `Element`. `Activated` says
+// whether the widget answers Enter and Space, which a text field turns off along with the pointer press,
+// since there a space is typed text and a click only places the caret.
 @(private)
-widget_state :: proc(Element: ui.ElementId, Disabled: bool, Pressed: bool = true) -> WidgetState {
+widget_state :: proc(Element: ui.ElementId, Disabled: bool, Activated: bool = true) -> WidgetState {
 	switch {
-	case Disabled:                       return .Disable
-	case Pressed && ui.Pressed(Element): return .Pressed
-	case ui.Hovered(Element):            return .Hovered
+	case Disabled:                           return .Disable
+	case Activated && ui.Activated(Element): return .Pressed
+	case Activated && ui.Pressed(Element):   return .Pressed
+	case ui.Hovered(Element):                return .Hovered
 	}
 	return .Default
 }

@@ -18,7 +18,7 @@ TextInput :: proc(
 
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Scroll = {Horizontal = .Hidden}}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
-		state := widget_state(element, Config.Disabled, Pressed = false)
+		state := widget_state(element, Config.Disabled, Activated = false)
 		ui.SetStyle(element, widget_style(&style.common, state))
 		widget_cursor(element, Config.Disabled, .IBeam)
 
