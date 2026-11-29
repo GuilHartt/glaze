@@ -108,6 +108,7 @@ Theme :: struct {
 	Radio:        RadioStyle,
 	Slider:       SliderStyle,
 	Switch:       SwitchStyle,
+	TabBar:       TabBarStyle,
 	Text:         TextStyle,
 	Scrollbar:    ui.ScrollbarStyle,
 }
@@ -170,6 +171,42 @@ DefaultTheme :: proc() -> Theme {
 			.Disable = value.Color[.Disabled],
 		},
 		Gap     = value.Metric[.Gap],
+	}
+
+	value.TabBar = {
+		common = default_widget_style(value),
+		Bar    = {Background = value.Color[.Background]},
+		Tab    = {
+			.Default = {},
+			.Hovered = value.Color[.SurfaceHovered],
+			.Pressed = value.Color[.SurfacePressed],
+			.Disable = {},
+		},
+		TabText = {
+			.Default = value.Color[.Muted],
+			.Hovered = value.Color[.Text],
+			.Pressed = value.Color[.Text],
+			.Disable = value.Color[.Disabled],
+		},
+		Selected = {
+			.Default = value.Color[.Surface],
+			.Hovered = value.Color[.Surface],
+			.Pressed = value.Color[.Surface],
+			.Disable = value.Color[.SurfaceDisabled],
+		},
+		SelectedText = {
+			.Default = value.Color[.Text],
+			.Hovered = value.Color[.Text],
+			.Pressed = value.Color[.Text],
+			.Disable = value.Color[.Disabled],
+		},
+		Close = {
+			.Default = value.Color[.Muted],
+			.Hovered = value.Color[.Text],
+			.Pressed = value.Color[.Text],
+			.Disable = value.Color[.Disabled],
+		},
+		Underline = value.Color[.Accent],
 	}
 
 	value.Switch = {
