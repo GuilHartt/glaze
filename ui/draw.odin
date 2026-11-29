@@ -149,9 +149,13 @@ add_text_run :: proc(List: ^DrawList, Pos: Vec2, Run: string, Tint: Color, Font:
 	quad: fontstash.Quad
 	pen: f32
 	for fontstash.TextIterNext(&font_ctx, &iter, &quad) {
+		// A glyph the base font lacks is rasterized from the fallback that has it, and that font may ask
+		// for its glyphs to sit elsewhere. The shift is in em, so it follows the size of this run.
+		shift := shift_of(Font, iter.codepoint) * Size
 		append_quad(
 			List,
-			quad.x0 / scale + pen, quad.y0 / scale, quad.x1 / scale + pen, quad.y1 / scale,
+			quad.x0 / scale + pen, quad.y0 / scale + shift,
+			quad.x1 / scale + pen, quad.y1 / scale + shift,
 			{quad.s0, quad.t0}, {quad.s1, quad.t1}, Tint,
 		)
 		if Extra != 0 && iter.codepoint == ' ' do pen += Extra

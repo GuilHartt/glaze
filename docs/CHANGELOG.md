@@ -260,7 +260,7 @@
 - `DrawData` returns vertices, indices and draw commands instead of a command list, so the backend draws one mesh
 - shapes: rounded rectangles with radii per corner, four corner gradients, circles, arcs, triangles, polygons and lines
 - `Paint`, a leaf whose drawing runs once its rect is known
-- font loading with `AddFontData` and `AddFontFile`, plus `MergeFont` and `MeasureText`
+- font loading with `AddFontData` and `AddFontFile`, plus `AddFallbackFont` and `MeasureText`
 - Lato Regular embedded, so text renders with no setup
 - `ui/fonts/OFL.txt`, the license of the embedded font
 

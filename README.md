@@ -39,7 +39,7 @@ It has no platform dependency. A backend is one file that feeds events in and dr
 * Hover, press, click, double click, click count and focus, plus drag and drop.
 * Scrolling per axis, with the bar laid out by the engine, and `EnsureVisible`.
 * A Dear ImGui style draw list: a gradient per shape, a radius per corner, antialiasing and a clip stack.
-* An embedded font, font merging, word wrap and per line alignment.
+* An embedded font and icon set, font merging, word wrap and per line alignment.
 * No platform type in the engine, so a new backend is one file.
 
 ## Quick start
@@ -98,7 +98,15 @@ An element id derives from its parent and its position in the tree, so a call si
 
 ## Text
 
-Lato Regular is embedded, so `Label` renders with no setup and no asset to ship. More fonts come from `AddFontData` and `AddFontFile`, and `MergeFont` makes a second font supply the glyphs the first one lacks, which is how an icon font joins a text font.
+Lato Regular is embedded, so `Label` renders with no setup and no asset to ship. More fonts come from `AddFontData` and `AddFontFile`, and `AddFallbackFont` makes a second font supply the glyphs the first one lacks, which is how an icon font joins a text font.
+
+A font is loaded with a `FontStyle`: `Shift` moves its glyphs down by that many em, which is how a font whose baseline disagrees with its neighbour is aligned, and `Borrow` keeps the engine from freeing data the caller owns, as with a font compiled into the binary.
+
+Lucide is embedded as the icon set, under its own license in `ui/fonts/Lucide-ISC.txt`, and already merged into Lato, so one string carries text and icons. `Icon` names the 594 pictures it ships, `IconText` returns the string to draw, and the glyphs are already shifted to sit on the text baseline, so no call site adjusts anything.
+
+```odin
+ui.Label(ui.IconText(.X), Style = {Size = 16})
+```
 
 `WrapMode.Word` breaks text at the width it was given, `TextAlign` places each line across it and `VerticalAlign` places the whole block down the height. `MaxLines` cuts the text at a line limit, and `Ellipsis` ends the cut line with `…`. Measured lines are cached by text, font and size, so a label that does not change costs a lookup.
 
