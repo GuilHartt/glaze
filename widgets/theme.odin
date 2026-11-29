@@ -19,9 +19,9 @@ WidgetState :: enum u8 {
 WidgetStyle :: struct {
 	Background:  [WidgetState]ui.Background,
 	Text:        [WidgetState]ui.Color,
-	Border:      [WidgetState]ui.Color,
+	BorderColor: [WidgetState]ui.Color,
 	BorderWidth: ui.Edges,
-	Corners:     ui.CornerRadius,
+	CornerRadius: ui.CornerRadius,
 	Pad:         ui.Edges,
 	Font:        ui.Font,
 	FontSize:    f32,
@@ -77,7 +77,7 @@ ThemeColor :: enum u8 {
 	Muted,
 	Disabled,
 	Accent,
-	Border,
+	BorderColor,
 	Focus,
 }
 
@@ -127,7 +127,7 @@ DefaultTheme :: proc() -> Theme {
 				.Muted           = ui.Hex(0x9A9AA4),
 				.Disabled        = ui.Hex(0x5E5E68),
 				.Accent          = ui.Hex(0x5B8CFF),
-				.Border          = ui.Hex(0x34343B),
+				.BorderColor     = ui.Hex(0x34343B),
 				.Focus           = ui.Hex(0x5B8CFF, 190),
 			},
 			Metric = {
@@ -317,8 +317,8 @@ widget_state :: proc(Element: ui.ElementId, Disabled: bool, Activated: bool = tr
 widget_style :: proc(Style: ^WidgetStyle, State: WidgetState) -> ui.BoxStyle {
 	return {
 		Background   = Style.Background[State],
-		CornerRadius = Style.Corners,
-		BorderColor  = Style.Border[State],
+		CornerRadius = Style.CornerRadius,
+		BorderColor  = Style.BorderColor[State],
 		BorderWidth  = Style.BorderWidth,
 	}
 }
@@ -346,17 +346,17 @@ default_widget_style :: proc(Source: Theme) -> WidgetStyle {
 			.Pressed = Source.Color[.Text],
 			.Disable = Source.Color[.Disabled],
 		},
-		Border = {
-			.Default = Source.Color[.Border],
-			.Hovered = Source.Color[.Border],
-			.Pressed = Source.Color[.Border],
-			.Disable = Source.Color[.Border],
+		BorderColor = {
+			.Default = Source.Color[.BorderColor],
+			.Hovered = Source.Color[.BorderColor],
+			.Pressed = Source.Color[.BorderColor],
+			.Disable = Source.Color[.BorderColor],
 		},
-		BorderWidth = ui.Edge(1),
-		Corners     = ui.Corners(Source.Metric[.Radius]),
-		Pad         = Source.Pad,
-		Font        = Source.Font,
-		FontSize    = Source.Metric[.FontSize],
+		BorderWidth  = ui.Edge(1),
+		CornerRadius = ui.Corners(Source.Metric[.Radius]),
+		Pad          = Source.Pad,
+		Font         = Source.Font,
+		FontSize     = Source.Metric[.FontSize],
 	}
 }
 

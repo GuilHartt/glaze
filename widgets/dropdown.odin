@@ -84,7 +84,7 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 				state := widget_state(row, false)
 				if ui.Hovered(row) do Drop.Highlight = i
 				if Drop.Highlight == i && state == .Default do state = .Hovered
-				ui.SetStyle(row, {Background = Style.Item[state], CornerRadius = Style.common.Corners})
+				ui.SetStyle(row, {Background = Style.Item[state], CornerRadius = Style.common.CornerRadius})
 				ui.Label(item, {Width = ui.Fill(), Hit = .Ignore}, {Color = Style.Text[.Default], Size = Style.FontSize, Font = Style.Font})
 
 				if ui.Activated(row) {
