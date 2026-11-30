@@ -62,10 +62,14 @@ ImageStyle :: struct {
 
 // GlyphStyle is what a glyph leaf paints: the box it sits in and the icon inside it. `Color` and
 // `Size` are optional like a label's, so omitting them draws white at 16 and passing `{}` means zero.
+// The two aligns place the icon in its box the way a label places its text, so a glyph centers
+// itself instead of needing a row around it.
 GlyphStyle :: struct {
-	using Box: BoxStyle,
-	Color:     Maybe(Color),
-	Size:      Maybe(f32),
+	using Box:     BoxStyle,
+	Color:         Maybe(Color),
+	Size:          Maybe(f32),
+	TextAlign:     TextAlign,
+	VerticalAlign: VerticalAlign,
 }
 
 // ScrollbarStyle is how a bar is drawn and how much space it takes from a box. `Thickness` is the

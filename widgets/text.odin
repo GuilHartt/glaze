@@ -4,10 +4,11 @@ import "core:unicode"
 import "core:unicode/utf8"
 import ui "../ui"
 
-// TextStyle is what a text field paints: the box and the text of the shared widget style, plus the
+// TextStyle is what a text field paints: the shared text style, the box each state paints, and the
 // color of the caret, of the selection and of the placeholder.
 TextStyle :: struct {
 	using common: WidgetStyle,
+	Box:          [WidgetState]ui.BoxStyle,
 	Caret:        ui.Color,
 	Selection:    ui.Color,
 	Placeholder:  ui.Color,
@@ -325,8 +326,9 @@ line_height :: proc(Font: ui.Font, Size: f32) -> f32 {
 // field_height returns the height `Rows` lines of `Style` take, padding and border included.
 @(private)
 field_height :: proc(Style: ^TextStyle, Rows: int) -> f32 {
+	border := Style.Box[.Default].BorderWidth
 	return line_height(Style.Font, Style.FontSize) * f32(Rows) +
-		Style.Pad.Top + Style.Pad.Bottom + Style.BorderWidth.Top + Style.BorderWidth.Bottom
+		Style.Pad.Top + Style.Pad.Bottom + border.Top + border.Bottom
 }
 
 // content_width returns the width a text leaf takes at `View` width: the block, plus the pixel the

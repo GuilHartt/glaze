@@ -30,11 +30,11 @@ RadioButton :: proc(
 		if changed do Selected^ = Value
 
 		dot := RadioDot{Color = style.Check[state], Checked = Selected^ == Value}
-		circle := widget_style(&style.common, state)
-		circle.CornerRadius = ui.Corners(style.Box / 2)
+		circle := style.Box[state]
+		circle.CornerRadius = ui.Corners(style.Metric / 2)
 		ui.Custom(
 			draw_radio,
-			Config = {Width = ui.Fixed(style.Box), Height = ui.Fixed(style.Box), Hit = .Pass},
+			Config = {Width = ui.Fixed(style.Metric), Height = ui.Fixed(style.Metric), Hit = .Pass},
 			Style  = circle,
 			User   = dot,
 		)

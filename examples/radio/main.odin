@@ -22,7 +22,7 @@ main :: proc() {
 	backend.Setup()
 
 	style := widgets.CurrentRadioStyle()
-	style.Box = 28
+	style.Metric = 28
 	style.FontSize = 20
 	style.Pad = ui.Edge(14, 10)
 	style.Gap = 12

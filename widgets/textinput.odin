@@ -19,7 +19,7 @@ TextInput :: proc(
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Scroll = {Horizontal = .Hidden}}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled, Activated = false)
-		ui.SetStyle(element, widget_style(&style.common, state))
+		ui.SetStyle(element, style.Box[state])
 		widget_cursor(element, Config.Disabled, .IBeam)
 
 		edit := ui.Storage(element, text_state, destroy_text_state)
@@ -34,7 +34,7 @@ TextInput :: proc(
 		display, mask_size := mask_display(Text^[:], Config.Mask, edit)
 		lines := text_lines(display, style.Font, style.FontSize)
 		block := ui.Vec2{lines[0].Width, 0}
-		view := ui.InnerRect(element)
+		view := ui.ContentRect(element)
 
 		if focused {
 			first := !edit.Active

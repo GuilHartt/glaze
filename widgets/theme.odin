@@ -14,24 +14,23 @@ WidgetState :: enum u8 {
 	Disable,
 }
 
-// WidgetStyle is the visual every box-shaped widget shares: a background, text and border for
-// each interaction state, plus the shape and type used to lay the content out.
+// WidgetStyle is what every widget shares: the tint of its label in each interaction state, the font
+// that label is set in, and the padding it keeps inside its own box. It carries no shape: a widget that
+// paints a box declares `Box` itself, since each one paints a different rect with different corners.
 WidgetStyle :: struct {
-	Background:  [WidgetState]ui.Background,
-	Text:        [WidgetState]ui.Color,
-	BorderColor: [WidgetState]ui.Color,
-	BorderWidth: ui.Edges,
-	CornerRadius: ui.CornerRadius,
-	Pad:         ui.Edges,
-	Font:        ui.Font,
-	FontSize:    f32,
+	Text:     [WidgetState]ui.Color,
+	Font:     ui.Font,
+	FontSize: f32,
+	Pad:      ui.Edges,
 }
 
 // WidgetConfig is what every widget takes: its size and whether it answers. A size left out falls
-// back to the widget's own default.
+// back to the widget's own default, and so does `Focusable`, which only a widget that stays out of
+// the keyboard order, like the paging control of a strip, sets to false.
 WidgetConfig :: struct {
 	Width, Height: Maybe(ui.Sizing),
 	Disabled:      bool,
+	Focusable:     Maybe(bool),
 }
 
 // SliderConfig is what a slider takes besides its value: the box it fills, the step the keys use, and
@@ -103,6 +102,7 @@ ThemeCommon :: struct {
 Theme :: struct {
 	using common: ThemeCommon,
 	Button:       ButtonStyle,
+	ButtonIcon:   ButtonStyle,
 	Checkbox:     CheckboxStyle,
 	DropDown:     DropDownStyle,
 	Radio:        RadioStyle,
@@ -140,24 +140,46 @@ DefaultTheme :: proc() -> Theme {
 			Font = 0,
 		},
 	}
-	value.Button = {common = default_widget_style(value)}
+	value.Button = {
+		common = default_widget_style(value),
+		Box    = default_box(value),
+		Gap    = value.Metric[.Gap],
+	}
+
+	// An icon button is quiet by default: no box until the pointer is over it, which is what a paging arrow or
+	// a close button in a crowded strip wants.
+	value.ButtonIcon = {
+		common = default_widget_style(value),
+		Box    = default_box(value),
+		Gap    = value.Metric[.Gap],
+	}
+	value.ButtonIcon.Box[.Default].Background = {}
+	value.ButtonIcon.Box[.Hovered].Background = value.Color[.SurfaceHovered]
+	value.ButtonIcon.Box[.Disable].Background = {}
+	value.ButtonIcon.Box[.Default].BorderWidth = {}
+	value.ButtonIcon.Box[.Hovered].BorderWidth = {}
+	value.ButtonIcon.Box[.Pressed].BorderWidth = {}
+	value.ButtonIcon.Box[.Disable].BorderWidth = {}
+	value.ButtonIcon.Pad = ui.Edge(2)
 
 	value.Checkbox = {
 		common = default_widget_style(value),
+		Box    = default_box(value),
 		Check  = {
 			.Default = value.Color[.Accent],
 			.Hovered = value.Color[.Accent],
 			.Pressed = value.Color[.Accent],
 			.Disable = value.Color[.Disabled],
 		},
-		Box = value.Metric[.FontSize],
-		Gap = value.Metric[.Gap],
+		Metric = value.Metric[.FontSize],
+		Gap    = value.Metric[.Gap],
 	}
 
 	value.Radio = value.Checkbox
 
 	value.DropDown = {
 		common = default_widget_style(value),
+		Box    = default_box(value),
 		Item   = {
 			.Default = {},
 			.Hovered = value.Color[.SurfaceHovered],
@@ -170,17 +192,30 @@ DefaultTheme :: proc() -> Theme {
 			.Pressed = value.Color[.Text],
 			.Disable = value.Color[.Disabled],
 		},
-		Gap     = value.Metric[.Gap],
+		TextGap  = value.Metric[.Gap],
+		PanelPad = ui.Edge(4),
+		PanelGap = 2,
 	}
 
 	value.TabBar = {
-		common = default_widget_style(value),
-		Bar    = {Background = value.Color[.Background]},
-		Tab    = {
-			.Default = {},
-			.Hovered = value.Color[.SurfaceHovered],
-			.Pressed = value.Color[.SurfacePressed],
-			.Disable = {},
+		Font      = value.Font,
+		FontSize  = value.Metric[.FontSize],
+		// The hairline runs along the bottom of the strip, between the bar and the page, and the selected
+		// tab is drawn over it in the page's own tone, so the two read as one piece.
+		Strip = {
+			Background  = value.Color[.Background],
+			BorderColor = value.Color[.BorderColor],
+			BorderWidth = {Bottom = 1},
+		},
+		StripPad = ui.Edge(8, 3),
+		// Tall enough to hold the text with room around it, so a tab reads as a raised piece of chrome.
+		TabHeight = value.Metric[.FontSize] + 16,
+		TabGap    = 2,
+		Tab       = {
+			.Default = {Background = {}},
+			.Hovered = {Background = value.Color[.SurfaceHovered]},
+			.Pressed = {Background = value.Color[.SurfacePressed]},
+			.Disable = {Background = {}},
 		},
 		TabText = {
 			.Default = value.Color[.Muted],
@@ -188,11 +223,14 @@ DefaultTheme :: proc() -> Theme {
 			.Pressed = value.Color[.Text],
 			.Disable = value.Color[.Disabled],
 		},
+		// A tab keeps no bottom padding, so its box reaches the bottom of the strip and covers the hairline
+		// there; the top corners are the only ones rounded.
+		TabPad = ui.Edge(10, 0),
 		Selected = {
-			.Default = value.Color[.Surface],
-			.Hovered = value.Color[.Surface],
-			.Pressed = value.Color[.Surface],
-			.Disable = value.Color[.SurfaceDisabled],
+			.Default = {Background = value.Color[.Surface]},
+			.Hovered = {Background = value.Color[.Surface]},
+			.Pressed = {Background = value.Color[.Surface]},
+			.Disable = {Background = value.Color[.SurfaceDisabled]},
 		},
 		SelectedText = {
 			.Default = value.Color[.Text],
@@ -200,13 +238,50 @@ DefaultTheme :: proc() -> Theme {
 			.Pressed = value.Color[.Text],
 			.Disable = value.Color[.Disabled],
 		},
-		Close = {
+		Icon = {
+			.Default = value.Color[.Muted],
+			.Hovered = value.Color[.Muted],
+			.Pressed = value.Color[.Muted],
+			.Disable = value.Color[.Disabled],
+		},
+		IconGap = 6,
+		CloseGap = 8,
+		// The selected tab carries the page tone and covers the hairline, and the accent mark along its top
+		// says which one is current.
+		Indicator = {
+			Edge      = .Top,
+			Thickness = 1,
+			Color     = {
+				.Default = value.Color[.Accent],
+				.Hovered = value.Color[.Accent],
+				.Pressed = value.Color[.Accent],
+				.Disable = value.Color[.BorderColor],
+			},
+		},
+		PageCorners = {
+			BottomLeft  = value.Metric[.Radius],
+			BottomRight = value.Metric[.Radius],
+		},
+		PagePad = ui.Edge(24, 18),
+		PageGap = 0,
+		Close   = {
 			.Default = value.Color[.Muted],
 			.Hovered = value.Color[.Text],
 			.Pressed = value.Color[.Text],
 			.Disable = value.Color[.Disabled],
 		},
-		Underline = value.Color[.Accent],
+		CloseSize = 14,
+		Arrows    = value.ButtonIcon,
+		// A strip of tabs wants a thinner bar than the rest of the frame, and no track behind it: only the
+		// thumb shows, so the bar never reads as a line crossing the strip.
+		Scrollbar = {
+			Track        = {},
+			Thumb        = {255, 255, 255, 70},
+			ThumbHovered = {255, 255, 255, 120},
+			Corners      = {2, 2, 2, 2},
+			Thickness    = 3,
+			Gap          = 2,
+		},
 	}
 
 	value.Switch = {
@@ -229,9 +304,15 @@ DefaultTheme :: proc() -> Theme {
 			.Pressed = ui.Hex(0xFFFFFF),
 			.Disable = value.Color[.Disabled],
 		},
-		Gap    = value.Metric[.Gap],
-		Width  = 44,
-		Height = 24,
+		BorderColor = {
+			.Default = value.Color[.BorderColor],
+			.Hovered = value.Color[.BorderColor],
+			.Pressed = value.Color[.BorderColor],
+			.Disable = value.Color[.BorderColor],
+		},
+		BorderWidth = ui.Edge(1),
+		Gap         = value.Metric[.Gap],
+		Metric      = 24,
 	}
 
 	value.Slider = {
@@ -256,11 +337,12 @@ DefaultTheme :: proc() -> Theme {
 		Height      = 24,
 		TrackHeight = 4,
 		KnobRadius  = 7,
-		Gap         = 4,
+		Inset       = 4,
 	}
 
 	value.Text = {
 		common      = default_widget_style(value),
+		Box         = default_box(value),
 		Caret       = value.Color[.Text],
 		Selection   = ui.Hex(0x5B8CFF, 90),
 		Placeholder = value.Color[.Disabled],
@@ -289,6 +371,11 @@ CurrentButtonStyle :: proc() -> ButtonStyle {
 	return theme.Button
 }
 
+// CurrentButtonIconStyle returns a copy of the theme's icon button style, for one call to extend.
+CurrentButtonIconStyle :: proc() -> ButtonStyle {
+	return theme.ButtonIcon
+}
+
 // CurrentCheckboxStyle returns a copy of the theme's checkbox style, for one call to extend.
 CurrentCheckboxStyle :: proc() -> CheckboxStyle {
 	return theme.Checkbox
@@ -314,22 +401,35 @@ CurrentDropDownStyle :: proc() -> DropDownStyle {
 	return theme.DropDown
 }
 
+// CurrentTabBarStyle returns a copy of the theme's tab bar style, for one call to extend.
+CurrentTabBarStyle :: proc() -> TabBarStyle {
+	return theme.TabBar
+}
+
 // CurrentTextStyle returns a copy of the theme's text style, for one call to extend.
 CurrentTextStyle :: proc() -> TextStyle {
 	return theme.Text
 }
 
 // Every widget runs the same pipeline: widget_box opens and closes the box, widget_state
-// resolves the visual, widget_style builds the box style, and widget_cursor asks for the pointer.
+// resolves the interaction state, the style hands its own `Box` for that state to `ui.SetStyle`,
+// and widget_cursor asks for the pointer.
 
 // widget_box opens the node every widget sits in, with the hit and focus a disabled widget
-// turns off, and closes it at the end of the block.
+// turns off, and closes it at the end of the block. A widget that takes no keyboard focus passes
+// `Focusable = false`, as a tab whose selection follows the pointer.
 @(private)
 @(require_results, deferred_none = ui.CloseNode)
-widget_box :: proc(Config: ui.ContainerConfig, Disabled: bool, Direction: ui.Direction = .Row, loc := #caller_location) -> bool {
+widget_box :: proc(
+	Config: ui.ContainerConfig,
+	Disabled: bool,
+	Direction: ui.Direction = .Row,
+	Focusable: bool = true,
+	loc := #caller_location,
+) -> bool {
 	config := Config
 	config.Hit = .Ignore if Disabled else .Stop
-	config.Focusable = !Disabled
+	config.Focusable = Focusable && !Disabled
 	ui.OpenNode(config, {}, Direction, loc)
 	return true
 }
@@ -348,18 +448,6 @@ widget_state :: proc(Element: ui.ElementId, Disabled: bool, Activated: bool = tr
 	return .Default
 }
 
-// widget_style builds the box style of one state. The focus ring is not part of it: the engine paints
-// it outside the box.
-@(private)
-widget_style :: proc(Style: ^WidgetStyle, State: WidgetState) -> ui.BoxStyle {
-	return {
-		Background   = Style.Background[State],
-		CornerRadius = Style.CornerRadius,
-		BorderColor  = Style.BorderColor[State],
-		BorderWidth  = Style.BorderWidth,
-	}
-}
-
 // widget_cursor asks for `Icon` while a widget is hovered and enabled. The hand is the default,
 // since most widgets are clickable.
 @(private)
@@ -367,34 +455,41 @@ widget_cursor :: proc(Element: ui.ElementId, Disabled: bool, Icon: ui.CursorIcon
 	if !Disabled && ui.Hovered(Element) do ui.SetCursor(Icon)
 }
 
-// default_widget_style derives the shared box style from the theme's color and metric roles.
+// default_widget_style derives the shared text style from the theme's color, font and metric roles.
 @(private)
 default_widget_style :: proc(Source: Theme) -> WidgetStyle {
 	return {
-		Background = {
-			.Default = Source.Color[.Surface],
-			.Hovered = Source.Color[.SurfaceHovered],
-			.Pressed = Source.Color[.SurfacePressed],
-			.Disable = Source.Color[.SurfaceDisabled],
-		},
 		Text = {
 			.Default = Source.Color[.Text],
 			.Hovered = Source.Color[.Text],
 			.Pressed = Source.Color[.Text],
 			.Disable = Source.Color[.Disabled],
 		},
-		BorderColor = {
-			.Default = Source.Color[.BorderColor],
-			.Hovered = Source.Color[.BorderColor],
-			.Pressed = Source.Color[.BorderColor],
-			.Disable = Source.Color[.BorderColor],
-		},
+		Font     = Source.Font,
+		FontSize = Source.Metric[.FontSize],
+		Pad      = Source.Pad,
+	}
+}
+
+// default_box derives a widget's box in every state from the theme: one surface color, one border and
+// the theme radius, with only the background changing per state.
+@(private)
+default_box :: proc(Source: Theme) -> [WidgetState]ui.BoxStyle {
+	base := ui.BoxStyle{
+		Background   = Source.Color[.Surface],
+		BorderColor  = Source.Color[.BorderColor],
 		BorderWidth  = ui.Edge(1),
 		CornerRadius = ui.Corners(Source.Metric[.Radius]),
-		Pad          = Source.Pad,
-		Font         = Source.Font,
-		FontSize     = Source.Metric[.FontSize],
 	}
+	box: [WidgetState]ui.BoxStyle
+	box[.Default] = base
+	box[.Hovered] = base
+	box[.Pressed] = base
+	box[.Disable] = base
+	box[.Hovered].Background = Source.Color[.SurfaceHovered]
+	box[.Pressed].Background = Source.Color[.SurfacePressed]
+	box[.Disable].Background = Source.Color[.SurfaceDisabled]
+	return box
 }
 
 @(private)

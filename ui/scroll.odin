@@ -56,62 +56,66 @@ CurrentScrollbarStyle :: proc() -> ScrollbarStyle {
 	return scrollbar_style
 }
 
-// EnsureVisible scrolls the scrolling ancestors of `Element` so its rect sits inside them in the
-// next layout. Call it after End. An `Element` of 0 targets the last element declared.
+// bar_slot returns the index of `Style` in the frame's table, adding it when it is new. A bar style is
+// shared by a whole band of the tree, so the table has a handful of entries and the node carries an
+// index instead of the style itself.
+@(private)
+bar_slot :: proc(Style: ScrollbarStyle) -> u32 {
+	for value, i in state.bars {
+		if value == Style do return u32(i)
+	}
+	append(&state.bars, Style)
+	return u32(len(state.bars) - 1)
+}
+
+// EnsureVisible scrolls the scrolling ancestors of `Element` so its rect sits inside them, whole. It finds
+// the element's rect by id in the last finished layout and moves each scrolling ancestor that holds it, so
+// the offset it sets is what the next layout applies. A caller declares the frame and the element is in view
+// in the one that follows. An `Element` of 0 targets the last element declared.
 EnsureVisible :: proc(Element: ElementId = 0) {
 	target := target_id(Element)
 	if target == 0 do return
 
-	index := NO_NODE
-	#reverse for &p, i in state.prev {
-		if p.frame == state.published && p.id == target {
-			index = u32(i)
-			break
-		}
-	}
-	if index == NO_NODE do return
-	if int(index) >= len(state.nodes) || state.nodes[index].id != target do return
+	rect, found := published_rect(target)
+	if !found do return
 
-	rect := state.prev[index].rect
-	i := state.prev[index].parent
-	for i != NO_NODE {
-		if int(i) >= len(state.nodes) || state.prev[i].frame != state.published do break
-		if state.nodes[i].id != state.prev[i].id do break
+	i := node_of(target)
+	if i == NO_NODE do return
 
-		n := &state.nodes[i]
-		if scrolls(n, .Vertical) || scrolls(n, .Horizontal) {
-			inner := inner_rect(n, n.rect, n.strips)
+	for parent := state.prev[i].parent; parent != NO_NODE && int(parent) < len(state.prev); {
+		p := state.prev[parent]
+		if p.frame != state.published do break
+
+		n := &state.nodes[parent]
+		if scrolls(n, .Horizontal) || scrolls(n, .Vertical) {
+			inner := inner_rect(n, p.rect, n.strips)
 			offset := ScrollOffset(n.id)
 			next := offset
-			limit := scroll_limit(n, inner)
 
 			if scrolls(n, .Vertical) {
-				if rect.y < inner.y {
-					next.y = offset.y - (inner.y - rect.y)
-				} else if rect.y + rect.h > inner.y + inner.h {
-					next.y = offset.y + (rect.y + rect.h - inner.y - inner.h)
-				}
-				next.y = clamp(next.y, 0, limit.y)
+				next.y = align_offset(rect.y, rect.h, inner.y, inner.h, offset.y)
 			}
 			if scrolls(n, .Horizontal) {
-				if rect.x < inner.x {
-					next.x = offset.x - (inner.x - rect.x)
-				} else if rect.x + rect.w > inner.x + inner.w {
-					next.x = offset.x + (rect.x + rect.w - inner.x - inner.w)
-				}
-				next.x = clamp(next.x, 0, limit.x)
+				next.x = align_offset(rect.x, rect.w, inner.x, inner.w, offset.x)
 			}
 
-			delta := next - offset
-			if delta.x != 0 || delta.y != 0 {
-				SetScroll(next, n.id)
-				rect.x -= delta.x
-				rect.y -= delta.y
-			}
+			if next != offset do SetScroll(next, n.id)
+			rect.x -= next.x - offset.x
+			rect.y -= next.y - offset.y
 		}
 
-		i = state.prev[i].parent
+		parent = p.parent
 	}
+}
+
+// align_offset returns the scroll offset that brings an element spanning `Pos` and `Size` inside the window
+// that starts at `Start` with `Span`, from the current `Offset`. A tab wider than its window lands on its
+// leading edge, since it cannot fit whole. The layout clamps the result against the content it measured.
+@(private="file")
+align_offset :: #force_inline proc "contextless" (Pos, Size, Start, Span, Offset: f32) -> f32 {
+	if Pos < Start do return Offset - (Start - Pos)
+	if Pos + Size > Start + Span do return Offset + (Pos + Size - Start - Span)
+	return Offset
 }
 
 // scroll_mode returns how `Axis` scrolls.
@@ -258,10 +262,25 @@ scrollbar :: proc(i: u32, Axis: ScrollAxis) -> (bar: Scrollbar, ok: bool) #no_bo
 	if !shows_bar(n, Axis, content) do return
 
 	vertical := Axis == .Vertical
-	thickness := scrollbar_style.Thickness
+	style := bar_style(n)
+	thickness := style.Thickness
+	gap := style.Gap
+
+	// The view the bar travels along. An overlay bar floats inside the box, keeping the gap it keeps from
+	// the content on every side, so a short box does not read the bar as one more line along its border.
+	// A strip bar sits just past the content, in the room the layout already took for it.
 	view := inner_rect(n, n.rect, n.strips)
+	floats := overlay(n, Axis)
 	bar.span = content.y if vertical else content.x
 	bar.window = view.h if vertical else view.w
+	if floats {
+		if vertical {
+			view = {view.x, view.y + gap, view.w, max(view.h - gap * 2, 0)}
+		} else {
+			view = {view.x + gap, view.y, max(view.w - gap * 2, 0), view.h}
+		}
+		bar.window = view.h if vertical else view.w
+	}
 	if bar.span <= 0 || bar.window <= 0 do return
 
 	length := min(max(bar.window * bar.window / bar.span, thickness * 2), bar.window)
@@ -273,15 +292,15 @@ scrollbar :: proc(i: u32, Axis: ScrollAxis) -> (bar: Scrollbar, ok: bool) #no_bo
 	}
 
 	if vertical {
-		at := view.x + view.w + scrollbar_style.Gap
-		if overlay(n, Axis) do at = view.x + view.w - thickness
+		at := view.x + view.w + gap
+		if floats do at = view.x + view.w - thickness
 		bar.track = {at, view.y, thickness, view.h}
-		bar.thumb = {bar.track.x, bar.track.y + start, thickness, length}
+		bar.thumb = {at, view.y + start, thickness, length}
 	} else {
-		at := view.y + view.h + scrollbar_style.Gap
-		if overlay(n, Axis) do at = view.y + view.h - thickness
+		at := view.y + view.h + gap
+		if floats do at = view.y + view.h - thickness
 		bar.track = {view.x, at, view.w, thickness}
-		bar.thumb = {bar.track.x + start, bar.track.y, length, thickness}
+		bar.thumb = {view.x + start, at, length, thickness}
 	}
 	return bar, true
 }

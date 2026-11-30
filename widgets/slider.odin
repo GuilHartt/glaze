@@ -4,8 +4,10 @@ import "base:intrinsics"
 import "base:runtime"
 import ui "../ui"
 
-// SliderStyle is the slider's colors per state, plus the metrics. `Height` is the thickness on the
-// horizontal axis and the width on the vertical; `Gap` sits before the knob.
+// SliderStyle is the slider's visual. It paints a line and a knob, not a box or a label, so it declares
+// its own colors and metrics instead of composing `WidgetStyle`: `Inset` keeps the line and the knob off
+// the ends of the box, `Height` is how thick the box is on the axis the slider does not run on,
+// `TrackHeight` is the thickness of the track, and `KnobRadius` the radius of the knob.
 SliderStyle :: struct {
 	Track:       [WidgetState]ui.Color,
 	Fill:        [WidgetState]ui.Color,
@@ -13,7 +15,7 @@ SliderStyle :: struct {
 	Height:      f32,
 	TrackHeight: f32,
 	KnobRadius:  f32,
-	Gap:         f32,
+	Inset:       f32,
 }
 
 // HSlider edits the numeric `Value` inside `Min`..`Max` and reports a change; an integer snaps
@@ -76,7 +78,7 @@ slider :: proc(
 
 		if rect := ui.ElementRect(element); !Disabled && rect.w > 0 && rect.h > 0 {
 			if ui.Pressed(element) {
-				inset := Style.KnobRadius + Style.Gap
+				inset := Style.Inset
 				span := rect.w - inset * 2
 				offset := ui.MousePos().x - rect.x - inset
 				if Axis == .Vertical {
@@ -121,7 +123,7 @@ slider :: proc(
 
 		visual := SliderVisual{
 			Track = Style.Track[state], Fill = Style.Fill[state], Knob = Style.Knob[state],
-			Inset = Style.KnobRadius + Style.Gap, TrackHeight = Style.TrackHeight, KnobRadius = Style.KnobRadius,
+			Inset = Style.Inset, TrackHeight = Style.TrackHeight, KnobRadius = Style.KnobRadius,
 			T    = f32(clamp((value - low) / (high - low), 0, 1)) if high > low else 0,
 			Axis = Axis,
 		}

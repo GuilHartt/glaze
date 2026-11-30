@@ -2,13 +2,17 @@ package widgets
 
 import ui "../ui"
 
-// DropDownStyle is the drop down's visual: the closed box, the row each item paints, the chevron,
-// and the gap between the text and it.
+// DropDownStyle is the drop down's visual: the shared text style, the box each state paints, the row
+// each item paints, the chevron, and the gap between the text and it. `PanelPad` keeps the list off its
+// panel, and `PanelGap` separates the list from the box above it.
 DropDownStyle :: struct {
 	using common: WidgetStyle,
-	Item:        [WidgetState]ui.Color,
-	Chevron:     [WidgetState]ui.Color,
-	Gap:         f32,
+	Box:          [WidgetState]ui.BoxStyle,
+	Item:         [WidgetState]ui.Color,
+	Chevron:      [WidgetState]ui.Color,
+	TextGap:      f32,
+	PanelPad:     ui.Edges,
+	PanelGap:     f32,
 }
 
 // DropDown shows the item `Selected` points at and opens the list under the box. It stores the
@@ -29,10 +33,10 @@ DropDown :: proc(
 	Selected^ = clamp(Selected^, 0, len(Items) - 1)
 
 	changed := false
-	if widget_box({Width = width, Height = height, Pad = style.Pad, Gap = style.Gap, Justify = .SpaceBetween, Align = .Center}, Config.Disabled, loc = loc) {
+	if widget_box({Width = width, Height = height, Pad = style.Pad, Gap = style.TextGap, Justify = .SpaceBetween, Align = .Center}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled)
-		ui.SetStyle(element, widget_style(&style.common, state))
+		ui.SetStyle(element, style.Box[state])
 		widget_cursor(element, Config.Disabled)
 
 		// A click toggles the list, and a key opens the box that has the focus. Neither goes through
@@ -75,8 +79,8 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 
 	changed := false
 	rect := ui.ElementRect(Element)
-	panel := widget_style(&Style.common, .Default)
-	if ui.Floating(Element, {0, rect.h + 2}, {}, {Width = ui.Fixed(rect.w), Pad = ui.Edge(4), Hit = .Pass}, panel) {
+	panel := Style.Box[.Default]
+	if ui.Floating(Element, {0, rect.h + Style.PanelGap}, {}, {Width = ui.Fixed(rect.w), Pad = Style.PanelPad, Hit = .Pass}, panel) {
 		for item, i in Items {
 			ui.PushId(u32(i + 1))
 			if ui.Row({Width = ui.Fill(), Pad = Style.Pad, Hit = .Stop}) {
@@ -84,7 +88,7 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 				state := widget_state(row, false)
 				if ui.Hovered(row) do Drop.Highlight = i
 				if Drop.Highlight == i && state == .Default do state = .Hovered
-				ui.SetStyle(row, {Background = Style.Item[state], CornerRadius = Style.common.CornerRadius})
+				ui.SetStyle(row, {Background = Style.Item[state], CornerRadius = Style.Box[.Default].CornerRadius})
 				ui.Label(item, {Width = ui.Fill(), Hit = .Ignore}, {Color = Style.Text[.Default], Size = Style.FontSize, Font = Style.Font})
 
 				if ui.Activated(row) {

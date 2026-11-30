@@ -29,10 +29,10 @@ TextEdit :: proc(
 		Height = height,
 		Pad    = {Left = style.Pad.Left, Right = BAR_EDGE, Top = style.Pad.Top, Bottom = style.Pad.Bottom},
 		Scroll = Config.Scroll.? or_else ui.Scroll{Vertical = .Reserve, Horizontal = .Auto},
-	}, Config.Disabled, .Column, loc) {
+	}, Config.Disabled, .Column, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled, Activated = false)
-		ui.SetStyle(element, widget_style(&style.common, state))
+		ui.SetStyle(element, style.Box[state])
 		widget_cursor(element, Config.Disabled, .IBeam)
 
 		edit := ui.Storage(element, text_state, destroy_text_state)
@@ -47,7 +47,7 @@ TextEdit :: proc(
 
 		// The view the layout gave the text last frame, already inside the padding, the border and
 		// the strips of the bars that scroll.
-		view := ui.InnerRect(element)
+		view := ui.ContentRect(element)
 		block, lines := text_edit_lines(Text^[:], edit, view.w, style.Font, style.FontSize, wrap)
 
 		if focused {

@@ -14,7 +14,7 @@ main :: proc() {
 	backend.Setup()
 
 	flat := widgets.CurrentButtonStyle()
-	flat.CornerRadius = {}
+	for &box in flat.Box do box.CornerRadius = {}
 
 	for !rl.WindowShouldClose() {
 		backend.Update()

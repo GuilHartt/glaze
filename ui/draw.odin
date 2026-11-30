@@ -694,11 +694,16 @@ append_quad_gradient :: proc(List: ^DrawList, Rect: Rect, UV0, UV1: Vec2, Colors
 }
 
 // draw_build walks the flow tree in paint order, then the floating layer in declaration order,
-// so a floating node paints over everything and the last one sits on top.
+// so a floating node paints over everything and the last one sits on top. The focus ring paints
+// last of all, since it sits outside its element and a later sibling would otherwise cover it.
 @(private)
 draw_build :: proc() {
 	draw_node(0)
 	for &f in state.floats do draw_node(f.node)
+
+	if state.focus_id != 0 {
+		if i := node_of(state.focus_id); i != NO_NODE do draw_focus(i)
+	}
 }
 
 // fit_image returns the rect and the UV range an image draws with inside `Target`. Stretch
@@ -795,10 +800,15 @@ border_arc :: proc(Center, Corner: Vec2, Radius, A0, A1: f32, Tint: Color) {
 // border_side strokes one side of a rounded border. The side follows the corner arcs and stops at the
 // middle of each corner, where the next side picks it up, so together they trace the whole outline.
 //
+// A side takes the whole of a corner when the neighbouring side has no border of its own. Splitting a
+// corner at its diagonal only works when the other half is drawn by that neighbour; on its own, half an
+// arc just stops in midair and the corner reads as cut.
+//
 // The band is centered half a thickness inside the edge of `Rect`: its outer edge lands on the edge and
 // its inner edge one thickness in, which is the strip the layout took from the content.
 @(private="file")
-border_side :: proc(Side: BorderSide, Rect: Rect, CornerRadius: CornerRadius, Thickness: f32, Tint: Color) {
+border_side :: proc(Side: BorderSide, Rect: Rect, CornerRadius: CornerRadius, Width: Edges, Tint: Color) {
+	Thickness := Width.Top if Side == .Top else Width.Bottom if Side == .Bottom else Width.Left if Side == .Left else Width.Right
 	half := Thickness / 2
 	x0, y0 := Rect.x + half, Rect.y + half
 	x1, y1 := Rect.x + Rect.w - half, Rect.y + Rect.h - half
@@ -819,27 +829,26 @@ border_side :: proc(Side: BorderSide, Rect: Rect, CornerRadius: CornerRadius, Th
 	center_br := Vec2{x1 - br, y1 - br}
 	center_bl := Vec2{x0 + bl, y1 - bl}
 
-	// A corner is split at 45 degrees, so each side takes one half of it and the two meet there. Every side
-	// then runs a little past that meeting point, into the arc of the corner, so its own flat cap sits under
-	// the band of the side that answers it. Without the overlap the two caps are the last thing drawn at the
-	// corner, and a blended cap next to a blended cap reads as a bright spot.
+	// Angles run clockwise from +X, so an arc goes from one edge of the rect to the next. A corner spans a
+	// quarter of a circle: the top side takes the segment that ends at the top-left corner (180 to 270
+	// degrees) and the one that starts at the top-right (270 to 360). When the neighbouring side paints
+	// nothing, the side takes the whole quarter instead of half of it, because no other band will finish it.
 	half_pi: f32 = math.PI / 2
 	quarter := half_pi / 2
-	overrun := quarter * min(Thickness / max(CornerRadius.TopLeft, 1), 1)
 
 	switch Side {
 	case .Top:
-		border_arc(center_tl, corner_tl, tl, half_pi * 3 - quarter - overrun, half_pi * 3, Tint)
-		border_arc(center_tr, corner_tr, tr, half_pi * 3, half_pi * 3 + quarter + overrun, Tint)
+		border_arc(center_tl, corner_tl, tl, half_pi * 3 - (quarter if Width.Left > 0 else quarter * 2), half_pi * 3, Tint)
+		border_arc(center_tr, corner_tr, tr, half_pi * 3, half_pi * 3 + (quarter if Width.Right > 0 else quarter * 2), Tint)
 	case .Right:
-		border_arc(center_tr, corner_tr, tr, half_pi * 3 + quarter, half_pi * 4 + overrun, Tint)
-		border_arc(center_br, corner_br, br, -overrun, quarter, Tint)
+		border_arc(center_tr, corner_tr, tr, half_pi * 3 + (quarter if Width.Top > 0 else quarter * 2), half_pi * 4, Tint)
+		border_arc(center_br, corner_br, br, 0, (quarter if Width.Bottom > 0 else quarter * 2), Tint)
 	case .Bottom:
-		border_arc(center_br, corner_br, br, quarter, half_pi + overrun, Tint)
-		border_arc(center_bl, corner_bl, bl, half_pi, half_pi + quarter + overrun, Tint)
+		border_arc(center_br, corner_br, br, quarter, half_pi, Tint)
+		border_arc(center_bl, corner_bl, bl, half_pi, half_pi + (quarter if Width.Left > 0 else quarter * 2), Tint)
 	case .Left:
-		border_arc(center_bl, corner_bl, bl, half_pi + quarter, half_pi * 2 + overrun, Tint)
-		border_arc(center_tl, corner_tl, tl, half_pi * 2 - overrun, half_pi * 2 + quarter, Tint)
+		border_arc(center_bl, corner_bl, bl, half_pi + (quarter if Width.Bottom > 0 else quarter * 2), half_pi * 2, Tint)
+		border_arc(center_tl, corner_tl, tl, half_pi * 3 - (quarter if Width.Top > 0 else quarter * 2), half_pi * 3, Tint)
 	}
 
 	path_stroke(&list, Tint, Thickness, Closed = false)
@@ -857,10 +866,10 @@ draw_border :: proc(Rect: Rect, Color: Color, Width: Edges, CornerRadius: Corner
 		return
 	}
 
-	if w.Top > 0 do border_side(.Top, Rect, CornerRadius, w.Top, Color)
-	if w.Bottom > 0 do border_side(.Bottom, Rect, CornerRadius, w.Bottom, Color)
-	if w.Left > 0 do border_side(.Left, Rect, CornerRadius, w.Left, Color)
-	if w.Right > 0 do border_side(.Right, Rect, CornerRadius, w.Right, Color)
+	if w.Top > 0 do border_side(.Top, Rect, CornerRadius, w, Color)
+	if w.Bottom > 0 do border_side(.Bottom, Rect, CornerRadius, w, Color)
+	if w.Left > 0 do border_side(.Left, Rect, CornerRadius, w, Color)
+	if w.Right > 0 do border_side(.Right, Rect, CornerRadius, w, Color)
 }
 
 // draw_focus outlines node `i` when it owns the keyboard focus. The ring sits outside the rect, so
@@ -894,7 +903,6 @@ draw_node :: proc(i: u32) #no_bounds_check {
 	bw := max(b.Left, b.Right, b.Top, b.Bottom) / 2
 	visible := RectOverlaps({n.rect.x - bw, n.rect.y - bw, n.rect.w + bw * 2, n.rect.h + bw * 2}, list.clip)
 	corners := n.style.CornerRadius
-	draw_focus(i)
 
 	if visible {
 		draw_background(n.rect, n.style.Background, corners, n.style.BorderWidth)
@@ -1010,14 +1018,15 @@ draw_node :: proc(i: u32) #no_bounds_check {
 // the drag uses, and after the clip is popped so its own container never cuts it.
 @(private="file")
 draw_scrollbar :: proc(i: u32) #no_bounds_check {
+	style := bar_style(&state.nodes[i])
 	for axis in ScrollAxis {
 		bar, ok := scrollbar(i, axis)
 		if !ok do continue
 
 		hovered := RectContains(bar.track, MousePos())
-		Thumb := scrollbar_style.ThumbHovered if hovered else scrollbar_style.Thumb
-		AddRectFilled(bar.track, scrollbar_style.Track, scrollbar_style.Corners)
-		AddRectFilled(bar.thumb, Thumb, scrollbar_style.Corners)
+		Thumb := style.ThumbHovered if hovered else style.Thumb
+		AddRectFilled(bar.track, style.Track, style.Corners)
+		AddRectFilled(bar.thumb, Thumb, style.Corners)
 
 		// The bar belongs to the layout, not to the content under it, so it takes the pointer back
 		// to the neutral shape a widget may have asked for.

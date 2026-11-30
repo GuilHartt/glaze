@@ -1,156 +1,250 @@
 package widgets
 
-import "core:hash"
 import ui "../ui"
 
-// TabItem is one tab of the bar. `Text` is what it shows and `Close` says it offers a close button. A tab
-// has no id of its own: the bar derives it from the position and the label, so a caller never invents one.
+// TabClose is how a tab's close button shows. Every mode keeps the button's room, so the label never moves.
+TabClose :: enum u8 {
+	Disabled,
+	Hover,
+	Always,
+}
+
+// TabItem is one tab of the bar: what it shows, the icon before its text, and whether it offers a
+// close button. `Icon` at `Unknown` leaves the icon out.
 TabItem :: struct {
 	Text:  string,
-	Close: bool,
+	Icon:  ui.Icon,
+	Close: TabClose,
 }
 
-// TabBarStyle is the strip and its tabs. The shared widget fields carry what every tab paints: the corner
-// radius, the border width, the padding, the font and the label color by state. The rest belongs to a bar:
-// `Bar` is the strip the tabs sit on, `Tab` and `TabText` paint a tab that is not selected, `Selected` and
-// `SelectedText` the one that is, `Close` the button, and `Underline` the mark under the selected tab.
-// Focus is not here: the engine paints the ring around the tab, outside its box.
+// TabArrows is the paging control that jumps one tab at a time. `Always` keeps it even when the tabs fit.
+TabArrows :: enum u8 {
+	Disabled,
+	Auto,
+	Always,
+}
+
+// TabEdge is the side of the tab the indicator hugs.
+TabEdge :: enum u8 {
+	Bottom,
+	Top,
+}
+
+// TabIndicator is the mark the selected tab carries, as a stroke on one side of the tab. `Thickness` at
+// zero paints none, for a bar whose selected tab already reads as current on its own tone alone.
+TabIndicator :: struct {
+	Edge:      TabEdge,
+	Thickness: f32,
+	Color:     [WidgetState]ui.Color,
+}
+
+// TabBarStyle paints the bar. It is a composite, not a box, so it declares what the bar itself reads
+// instead of composing `WidgetStyle`: the font of every tab, the strip the tabs sit on, one tab, the
+// page under the strip, and the chrome the bar draws on its own. The selected tab carries the page's
+// own tone, so it merges with the page and covers the hairline the strip paints under itself.
+// `Scrollbar` styles the bars of the strip and of the page, so one bar can be thin without touching
+// the rest of the frame.
 TabBarStyle :: struct {
-	using common: WidgetStyle,
-	Bar:          ui.BoxStyle,
-	Tab:          [WidgetState]ui.Background,
+	Font:         ui.Font,
+	FontSize:     f32,
+	Strip:        ui.BoxStyle,
+	StripPad:     ui.Edges,
+	TabHeight:    f32,
+	TabGap:       f32,
+	Tab:          [WidgetState]ui.BoxStyle,
 	TabText:      [WidgetState]ui.Color,
-	Selected:     [WidgetState]ui.Background,
+	TabPad:       ui.Edges,
+	Selected:     [WidgetState]ui.BoxStyle,
 	SelectedText: [WidgetState]ui.Color,
+	Icon:         [WidgetState]ui.Color,
+	IconGap:      f32,
+	CloseGap:     f32,
+	Indicator:    TabIndicator,
+	PageCorners:  ui.CornerRadius,
+	PagePad:      ui.Edges,
+	PageGap:      f32,
 	Close:        [WidgetState]ui.Color,
-	Underline:    ui.Color,
+	CloseSize:    f32,
+	Arrows:       ButtonStyle,
+	Scrollbar:    Maybe(ui.ScrollbarStyle),
 }
 
-// TAB_HEIGHT is the strip's height. A tab fills it, so the strip and the tab share one edge and the tab
-// needs no room of its own.
-@(private="file") TAB_HEIGHT :: 34
-
-// TAB_BODY and TAB_CLOSE keep the two boxes of one tab in separate id scopes, so the tab and its button
-// derive different ids from the same tab key.
-@(private="file") TAB_BODY :: 0x7AB_B0D1
-@(private="file") TAB_CLOSE :: 0xC105E
-
-// tab_key derives a tab's key from where it sits and what it says, so closing or reordering a bar keeps the
-// other tabs' ids and no caller has to pass one.
-@(private="file")
-tab_key :: proc(Index: int, Item: TabItem) -> u32 {
-	h := hash.fnv32a(transmute([]u8)Item.Text)
-	h ~= u32(Index) * 0x9E3779B1
-	if h == 0 do h = 1
-	return h
+// TabBarConfig is what a bar takes: the shared widget fields, plus how its strip pages when the tabs do not fit.
+TabBarConfig :: struct {
+	using widget: WidgetConfig,
+	Arrows:       TabArrows,
 }
 
-// TabBar draws the strip of tabs and stores the tab the user picked in `Current`, as an index of `Items`. It
-// returns the index whose close button was clicked, or -1 for none, and whether `Current` changed. A tab
-// keeps the width of its content; a row that does not fit scrolls instead of squeezing the tabs.
+// shortcut_frame is the frame a bar last answered Ctrl+Tab in, so one bar switches per frame.
+@(private="file") shortcut_frame: u32
+
+// TabBar draws the strip of tabs and opens the node of the current tab's content, as
+// `if _, ok := TabBar(...); ok { ... }`. `closed` is the index whose button was clicked, or -1.
+@(require_results, deferred_none = close_bar)
 TabBar :: proc(
 	Items:   []TabItem,
 	Current: ^int,
-	Config:  WidgetConfig = {},
+	Config:  TabBarConfig = {},
 	Style:   ^TabBarStyle = nil,
 	loc := #caller_location,
-) -> (closed: int, changed: bool) {
+) -> (closed: int, ok: bool) {
 	closed = -1
 	if len(Items) == 0 do return
 
 	style := Style if Style != nil else &theme.TabBar
 	width := Config.Width.? or_else ui.Fill()
 	Current^ = clamp(Current^, 0, len(Items) - 1)
+	before := Current^
 
-	if widget_box({Width = width, Height = ui.Fixed(TAB_HEIGHT), Pad = {}}, Config.Disabled, loc = loc) {
-		element := ui.LastId()
-		ui.SetStyle(element, style.Bar)
+	// The page is the bar's box, painted with the selected tab's own tone so the two read as one piece,
+	// with the gap that keeps the strip off it. It takes the tone the selected tab actually paints, so a
+	// disabled bar merges the same way an enabled one does.
+	selected := widget_state(0, Config.Disabled, Activated = false)
+	page := ui.BoxStyle{Background = style.Selected[selected].Background, CornerRadius = style.PageCorners}
+	page_node := ui.OpenNode({Width = width, Height = ui.Fill(), Gap = style.PageGap, Hit = .Ignore if Config.Disabled else .Stop}, page, .Column, loc)
+	if bar, ok := style.Scrollbar.?; ok do ui.SetScrollbar(page_node, bar)
 
-		// The row scrolls rather than fills, so each tab takes the width of its content and the row cuts
-		// the one that does not fit at the border instead of piling it over its neighbours.
-		if ui.Row({Width = ui.Fill(), Height = ui.Fill(), Gap = 2, Align = .End, Scroll = {Horizontal = .Overlay}}) {
+	// Ctrl+Tab and Ctrl+Shift+Tab walk the tabs and wrap, like an editor or a browser.
+	if !Config.Disabled && shortcut_frame != ui.FrameCount() && ui.KeyPressed(.Tab) && ui.ModifierDown(.Ctrl) {
+		step := -1 if ui.ModifierDown(.Shift) else 1
+		Current^ = (Current^ + step + len(Items)) % len(Items)
+		shortcut_frame = ui.FrameCount()
+	}
+
+	// The strip is one row: the paging control, then the tabs in their own scrolling row. The left and right
+	// strips of `StripPad` are applied here, once, so the arrows and the first tab start at the same inset and
+	// the pad never shifts the arrows when they appear. The arrows keep the top and bottom pad themselves, off
+	// the strip's edges. The tabs row reaches one border past the strip's bottom edge, so a tab's box paints
+	// over the whole band of the hairline instead of leaving half of it poking out under the selected tab.
+	reach := style.TabHeight + style.Strip.BorderWidth.Bottom
+	strip_pad := ui.Edges{Left = style.StripPad.Left, Right = style.StripPad.Right}
+	if ui.Row({Width = ui.Fill(), Height = ui.Fixed(style.TabHeight), Pad = strip_pad, Align = .Start}, style.Strip) {
+		// The control comes before the row, so it reads where the row ended up last frame.
+		row := ui.Storage(ui.LastId(), ui.ElementId)
+
+		if Config.Arrows == .Always || (Config.Arrows == .Auto && row^ != 0 && ui.ContentExtent(row^).x > 0) {
+			tab_arrows(Current, len(Items), style, Config.Disabled)
+		}
+
+		if ui.Row({Width = ui.Fill(), Height = ui.Fixed(reach), Gap = style.TabGap, Align = .Start, Scroll = {Horizontal = .Overlay}}) {
+			row^ = ui.LastId()
+
+			// Only a selection the bar moved is scrolled into view, so a strip the caller or the pointer moved stays.
+			moved := Current^ != before
 			for item, i in Items {
-				ui.PushId(tab_key(i, item))
-				if tab(item, i == Current^, style, Config.Disabled) {
-					Current^ = i
-					changed = true
-				}
+				ui.PushId(u32(i) + 1)
+				picked, closing := tab(item, i == Current^, moved && i == Current^, style, Config.Disabled)
 				ui.PopId()
+				switch {
+				case closing: closed = i
+				case picked:  Current^ = i
+				}
 			}
 		}
+	}
+
+	// The block the caller writes lands here, padded off the strip and the page's edges.
+	ui.OpenNode({Width = ui.Fill(), Height = ui.Fill(), Pad = style.PagePad}, {}, .Column, loc)
+
+	return closed, true
+}
+
+// close_bar closes the two scopes `TabBar` hands the caller's block: the page it writes into and the bar
+// around it.
+@(private="file")
+close_bar :: proc() {
+	ui.CloseNode()
+	ui.CloseNode()
+}
+
+// tab_arrows is the paging control: a back and a forward button that jump one tab. Each turns off at
+// its end. It keeps the strip's top and bottom pad, so the buttons sit off the bar's edges instead of
+// touching them, and one height, so they line up with each other.
+@(private="file")
+tab_arrows :: proc(Current: ^int, Count: int, Style: ^TabBarStyle, Disabled: bool) {
+	size := ui.Fixed(Style.TabHeight - Style.StripPad.Top - Style.StripPad.Bottom)
+	group := ui.Edges{Right = Style.StripPad.Right, Top = Style.StripPad.Top, Bottom = Style.StripPad.Bottom}
+	if ui.Row({Width = ui.Fit(), Height = ui.Fill(), Pad = group, Gap = Style.TabGap, Align = .Center}) {
+		if ButtonIcon(.ChevronLeft, {Width = size, Height = size, Disabled = Disabled || Current^ == 0, Focusable = false}, &Style.Arrows) {
+			Current^ = max(Current^ - 1, 0)
+		}
+		if ButtonIcon(.ChevronRight, {Width = size, Height = size, Disabled = Disabled || Current^ == Count - 1, Focusable = false}, &Style.Arrows) {
+			Current^ = min(Current^ + 1, Count - 1)
+		}
+	}
+}
+
+// tab draws one tab and reports whether the pointer picked it and whether its button was clicked. `Reveal`
+// marks the tab the selection just moved to, which the engine scrolls into view.
+@(private="file")
+tab :: proc(Item: TabItem, Selected, Reveal: bool, Style: ^TabBarStyle, Disabled: bool) -> (picked, closed: bool) {
+	// The tab fills the strip and reaches one border past its bottom, so the box covers the hairline drawn
+	// under the strip. The text stays centered in the tab: only the box is glued to the bottom edge.
+	// `CloseGap` keeps the close button off the label.
+	if widget_box({Height = ui.Fill(), Pad = Style.TabPad, Gap = Style.CloseGap, Align = .Center}, Disabled, Focusable = false) {
+		box := ui.LastId()
+		if Reveal do ui.EnsureVisible(box)
+
+		hovered := !Disabled && ui.Hovered(box)
+		state := widget_state(box, Disabled, Activated = false)
+
+		// The selected tab carries the page tone, so it merges with the page it opens, and the hairline the
+		// strip paints across its bottom is hidden under it. The indicator rides the border of the box, so it
+		// is painted with the tab, under its content, and follows the corners.
+		panel := Style.Selected[state] if Selected else Style.Tab[state]
+		if Selected do panel = tab_indicator_box(panel, Style.Indicator, state)
+		ui.SetStyle(box, panel)
+
+		// The icon and the label answer nothing: the whole tab does. They sit in their own ignored row so
+		// the icon gap is measured apart from the gap to the close button, which stays a child of the box
+		// and so keeps the press.
+		if Item.Icon != .Unknown {
+			if ui.Row({Height = ui.Fit(), Gap = Style.IconGap, Align = .Center, Hit = .Ignore}) {
+				ui.Glyph(Item.Icon, {Hit = .Ignore}, {Color = Style.Icon[state], Size = Style.FontSize})
+				tab_label(Item, Selected, Style, state)
+			}
+		} else {
+			tab_label(Item, Selected, Style, state)
+		}
+
+		// The button answers before the tab, so a click on it closes instead of selecting.
+		closed = Item.Close != .Disabled && tab_close(Style, Disabled, Item.Close == .Always || (Item.Close == .Hover && hovered))
+		picked = !Disabled && !closed && ui.Clicked(box)
 	}
 	return
 }
 
-// tab draws one tab and reports whether it was picked. The tab is a box, so a click anywhere on it selects
-// it, including over the label.
+// tab_label draws the text of a tab in the tone its selection and state pick.
 @(private="file")
-tab :: proc(Item: TabItem, Selected: bool, Style: ^TabBarStyle, Disabled: bool) -> bool {
-	state: WidgetState = .Default
-	pressed := false
-	clicked := false
-
-	ui.PushId(TAB_BODY)
-	if widget_box({Height = ui.Fill(), Pad = Style.Pad, Gap = 6, Align = .Center}, Disabled) {
-		element := ui.LastId()
-		if !Disabled {
-			if ui.Hovered(element) do state = .Hovered
-			if ui.Pressed(element) do state = .Pressed
-		}
-
-		// A tab rounds only at the top, since its bottom edge meets the content it carries.
-		corners := Style.CornerRadius
-		corners.BottomLeft, corners.BottomRight = 0, 0
-
-		// The mark under the selected tab is its bottom border and nothing else, so it follows the radius and
-		// never covers the panel below. A tab that is not selected has no border at all.
-		border := ui.Edges{}
-		if Selected do border.Bottom = 2
-
-		ui.SetStyle(element, {
-			Background   = (Style.Selected[state] if Selected else Style.Tab[state]),
-			CornerRadius = corners,
-			BorderColor  = Style.Underline,
-			BorderWidth  = border,
-		})
-
-		// The close button answers before the tab, so clicking it closes instead of selecting.
-		if Item.Close && ui.Hovered(element) {
-			if tab_close(Style, Disabled) {
-				ui.PopId()
-				return false
-			}
-		}
-
-		text_color := Style.SelectedText[state] if Selected else Style.TabText[state]
-		ui.Label(Item.Text, {Hit = .Ignore}, {Color = text_color, Size = Style.FontSize, Font = Style.Font})
-
-		pressed = !Disabled && ui.Pressed(element)
-		clicked = !Disabled && ui.Clicked(element)
-	}
-	ui.PopId()
-
-	_ = pressed
-	return clicked
+tab_label :: proc(Item: TabItem, Selected: bool, Style: ^TabBarStyle, State: WidgetState) {
+	text_color := Style.SelectedText[State] if Selected else Style.TabText[State]
+	ui.Label(Item.Text, {Hit = .Ignore}, {Color = text_color, Size = Style.FontSize, Font = Style.Font})
 }
 
-// tab_close draws the close button of the tab it belongs to and reports whether it was clicked.
+// tab_indicator_box adds the indicator to the box of the selected tab as a border on its side. The engine
+// paints a one-sided border along the corner arcs, so the mark bends with the tab instead of cutting across
+// the corners.
 @(private="file")
-tab_close :: proc(Style: ^TabBarStyle, Disabled: bool) -> bool {
-	state: WidgetState = .Default
-	clicked := false
+tab_indicator_box :: proc(Panel: ui.BoxStyle, Indicator: TabIndicator, State: WidgetState) -> ui.BoxStyle {
+	if Indicator.Thickness <= 0 do return Panel
 
-	ui.PushId(TAB_CLOSE)
-	if ui.Row({Width = ui.Fixed(18), Height = ui.Fixed(18), Hit = .Stop, Align = .Center, Justify = .Center}) {
-		element := ui.LastId()
-		if !Disabled {
-			if ui.Hovered(element) do state = .Hovered
-			if ui.Pressed(element) do state = .Pressed
-			clicked = ui.Clicked(element)
-		}
-		ui.Glyph(.X, {Width = ui.Fill(), Height = ui.Fill(), Hit = .Ignore}, {Color = Style.Close[state], Size = 12})
+	panel := Panel
+	#partial switch Indicator.Edge {
+	case .Bottom: panel.BorderWidth.Bottom = Indicator.Thickness
+	case .Top:    panel.BorderWidth.Top = Indicator.Thickness
 	}
-	ui.PopId()
+	panel.BorderColor = Indicator.Color[State]
+	return panel
+}
 
-	return clicked
+// tab_close draws the tab's close button and reports whether it was clicked. A hidden one keeps its room.
+@(private="file")
+tab_close :: proc(Style: ^TabBarStyle, Disabled: bool, Shown: bool) -> bool {
+	box := ui.ElementConfig{Width = ui.Fixed(Style.CloseSize), Height = ui.Fixed(Style.CloseSize), Hit = .Stop if Shown else .Ignore}
+	element := ui.Glyph(.X, box, {Size = Style.CloseSize * 0.8 if Shown else 0, TextAlign = .Center, VerticalAlign = .Center})
+	if !Shown do return false
+
+	state := widget_state(element, Disabled)
+	ui.SetTextStyle(element, {Color = Style.Close[state], Size = Style.CloseSize * 0.8, TextAlign = .Center, VerticalAlign = .Center})
+	return !Disabled && ui.Clicked(element)
 }

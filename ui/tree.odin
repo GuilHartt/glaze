@@ -109,6 +109,7 @@ State :: struct {
 	scopes:      [dynamic]Scope,
 	floats:      [dynamic]Float,
 	flexes:      [dynamic]Flex,
+	bars:        [dynamic]ScrollbarStyle,
 	user_data:   [dynamic]u8,
 }
 
@@ -173,6 +174,7 @@ Begin :: proc() {
 	clear(&state.nodes)
 	clear(&state.scopes)
 	clear(&state.floats)
+	clear(&state.bars)
 	clear(&state.user_data)
 	label_purge()
 	storage_purge()
@@ -199,16 +201,22 @@ End :: proc() {
 }
 
 // OpenNode opens a new node and makes it the parent of everything declared until the matching
-// CloseNode, with an id derived from its parent and the call site. It is the primitive a widget builds
-// on: the widget opens the node and carries `deferred_none = CloseNode` itself, so the scope it hands
-// the caller is the block around the widget's own call. Prefer Row/Column/Floating for the common
-// cases.
+// CloseNode, with an id derived from its parent and the call site. A loop that declares the same call
+// site many times under one parent must push an id per iteration, which is what `PushId` is for. It is
+// the primitive a widget builds on: the widget opens the node and carries `deferred_none = CloseNode`
+// itself, so the scope it hands the caller is the block around the widget's own call. Prefer
+// Row/Column/Floating for the common cases.
 OpenNode :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, Direction: Direction = .Row, loc := #caller_location) -> ElementId {
 	parent := &state.scopes[len(state.scopes)-1]
 	node_id := id_mix(parent.id, site_id(loc))
 
+	// A node inherits the bar style of the one it is declared in, so an override covers a whole subtree
+	// and a node that sets nothing of its own keeps the parent's or the global one.
+	bar := bar_slot(scrollbar_style)
+	if parent.node != NO_NODE do bar = state.nodes[parent.node].bar
+
 	idx := u32(len(state.nodes))
-	append(&state.nodes, Node{id = node_id, config = Config, style = Style, direction = Direction})
+	append(&state.nodes, Node{id = node_id, config = Config, style = Style, bar = bar, direction = Direction})
 	append(&state.scopes, Scope{id = node_id, node = idx})
 	return node_id
 }
@@ -244,37 +252,110 @@ SetStyle :: proc(Element: ElementId, Style: BoxStyle) {
 	}
 }
 
+// SetScrollbar overrides `Style` for one element. It reaches that element and every descendant that has
+// no override of its own, so a band of chrome can carry a thin bar while the rest of the frame keeps the
+// global one. The bar of an element is sized and drawn from the style it ends up with.
+SetScrollbar :: proc(Element: ElementId, Style: ScrollbarStyle) {
+	if i := node_of(Element); i != NO_NODE {
+		state.nodes[i].bar = bar_slot(Style)
+	} else {
+		report("ui: SetScrollbar without a matching element")
+	}
+}
+
+// SetTextStyle replaces the text of the leaf `Element`, which must have been declared this frame and
+// hold text. `Style` carries the same fields a label is declared with, so a text leaf is restyled after
+// the fact the way `SetStyle` restyles any box.
+SetTextStyle :: proc(Element: ElementId, Style: LabelStyle) {
+	i := node_of(Element)
+	if i == NO_NODE {
+		report("ui: SetTextStyle without a matching element")
+		return
+	}
+
+	n := &state.nodes[i]
+	content, ok := &n.content.(TextContent)
+	if !ok {
+		report("ui: SetTextStyle on an element that does not hold text")
+		return
+	}
+
+	content.color = Style.Color.? or_else {255, 255, 255, 255}
+	content.size = Style.Size.? or_else 16
+	content.font = Style.Font
+	content.wrap = Style.Wrap
+	content.max_lines = Style.MaxLines
+	content.ellipsis = Style.Ellipsis
+	content.align = Style.TextAlign
+	content.valign = Style.VerticalAlign
+}
+
 // ElementRect returns the rect the element was laid out with in the last finished layout: the
 // previous frame while a frame is being declared, and the frame just finished after End. An
 // `Element` of 0 targets the last element declared.
 ElementRect :: proc(Element: ElementId = 0) -> Rect {
-	target := target_id(Element)
-
-	// The last element declared usually shares its index with the previous layout.
-	if last := len(state.nodes) - 1; last >= 0 {
-		if prev := prev_at(u32(last)); prev.frame == state.published && prev.id == target {
-			return prev.rect
-		}
-	}
-
-	#reverse for &prev in state.prev {
-		if prev.frame == state.published && prev.id == target do return prev.rect
-	}
-	return {}
+	rect, _ := published_rect(target_id(Element))
+	return rect
 }
 
-// InnerRect returns the rect inside the padding, the border and the scroll strips of `Element`, as
-// the last finished layout placed it. An `Element` of 0 targets the last element declared.
-InnerRect :: proc(Element: ElementId = 0) -> Rect {
+// published_rect returns the rect the last finished layout gave `Element`, and whether it was found. The frame
+// being declared is not laid out yet, so the answer is always the previous one.
+@(private)
+published_rect :: proc(Element: ElementId) -> (rect: Rect, ok: bool) {
+	#reverse for &prev in state.prev {
+		if prev.frame == state.published && prev.id == Element do return prev.rect, true
+	}
+	return {}, false
+}
+
+// ContentSize returns the size the content of an element took, as the last finished layout measured it: the
+// text, the children, or the image. It has no position and no padding. An `Element` of 0 targets the last
+// element declared.
+ContentSize :: proc(Element: ElementId = 0) -> Vec2 {
+	content, _ := published_content(target_id(Element))
+	return content
+}
+
+// ContentExtent returns how far the content of `Element` reached past its box on each axis, as the last
+// finished layout measured it. Zero means it fit. An `Element` of 0 targets the last element declared.
+ContentExtent :: proc(Element: ElementId = 0) -> Vec2 {
+	content, found := published_content(target_id(Element))
+	if !found do return {}
+
+	box := ContentRect(Element)
+	over := content - Vec2{box.w, box.h}
+
+	// Half a pixel of slack, the same the clip uses, so a rounding error does not read as an overflow.
+	return {
+		over.x if over.x > 0.5 else 0,
+		over.y if over.y > 0.5 else 0,
+	}
+}
+
+// ContentRect returns the rect the children of `Element` are placed in: its rect inside the padding, the
+// border and the scroll strips, as the last finished layout placed it. An `Element` of 0 targets the last
+// element declared.
+ContentRect :: proc(Element: ElementId = 0) -> Rect {
 	target := target_id(Element)
+
+	rect, found := published_rect(target)
+	if !found do return {}
+
 	i := node_of(target)
-	if i == NO_NODE do return {}
+	if i == NO_NODE do return rect
 
 	n := &state.nodes[i]
-	strips: bit_set[ScrollAxis]
-	if strip_reserved(n, .Vertical) do strips += {.Vertical}
-	if strip_reserved(n, .Horizontal) do strips += {.Horizontal}
-	return inner_rect(n, ElementRect(target), strips)
+	return inner_rect(n, rect, n.strips)
+}
+
+// published_content returns the content size the last finished layout measured for `Element`, and whether it
+// was found.
+@(private)
+published_content :: proc(Element: ElementId) -> (size: Vec2, ok: bool) {
+	#reverse for &prev in state.prev {
+		if prev.frame == state.published && prev.id == Element do return prev.content, true
+	}
+	return {}, false
 }
 
 // PushId opens a new id scope, so the elements inside derive their ids from a fresh seed instead of
@@ -424,7 +505,14 @@ Image :: proc(Handle: Texture, Config: ElementConfig = {}, Style: ImageStyle = {
 // hover and click. It is the Label of the icon set: `Config` is the box, `Style` paints it and the
 // glyph inside.
 Glyph :: proc(Value: Icon, Config: ElementConfig = {}, Style: GlyphStyle = {}, loc := #caller_location) -> ElementId #no_bounds_check {
-	return Label(IconText(Value), Config, {Box = Style.Box, Color = Style.Color, Size = Style.Size}, loc = loc)
+	label := LabelStyle{
+		Box          = Style.Box,
+		Color        = Style.Color,
+		Size         = Style.Size,
+		TextAlign    = Style.TextAlign,
+		VerticalAlign = Style.VerticalAlign,
+	}
+	return Label(IconText(Value), Config, label, loc = loc)
 }
 
 // Custom adds a leaf whose look is `Fn` and returns its id, so it needs no Row or Column around

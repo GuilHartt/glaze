@@ -2,12 +2,13 @@ package widgets
 
 import ui "../ui"
 
-// CheckboxStyle is the checkbox's visual: the shared WidgetStyle for its box and label, plus the
-// check color, the box size, and the gap between the box and the label.
+// CheckboxStyle is the checkbox's visual: the shared text style, the box each state paints, the
+// check color, the size of the box it paints inside, and the gap between that box and the label.
 CheckboxStyle :: struct {
 	using common: WidgetStyle,
+	Box:          [WidgetState]ui.BoxStyle,
 	Check:        [WidgetState]ui.Color,
-	Box:          f32,
+	Metric:       f32,
 	Gap:          f32,
 }
 
@@ -31,11 +32,11 @@ Checkbox :: proc(
 		changed := !Config.Disabled && ui.Activated(element)
 		if changed do Checked^ = !Checked^
 
-		box := CheckboxBox{Check = style.Check[state], Size = style.Box, Checked = Checked^}
+		box := CheckboxBox{Check = style.Check[state], Size = style.Metric, Checked = Checked^}
 		ui.Custom(
 			draw_checkbox,
-			Config = {Width = ui.Fixed(style.Box), Height = ui.Fixed(style.Box), Hit = .Pass},
-			Style  = widget_style(&style.common, state),
+			Config = {Width = ui.Fixed(style.Metric), Height = ui.Fixed(style.Metric), Hit = .Pass},
+			Style  = style.Box[state],
 			User   = box,
 		)
 		ui.Label(Text, {Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})

@@ -2,31 +2,71 @@ package widgets
 
 import ui "../ui"
 
-// ButtonStyle is the button's visual. It composes the common WidgetStyle, so a button can
-// override any shared field and add its own when it needs one.
+// ButtonStyle is the button's visual: the shared text style, the box each state paints, and the gap
+// between the icon and the label. One type serves the plain button, the icon button and the button
+// that shows both.
 ButtonStyle :: struct {
 	using common: WidgetStyle,
+	Box:          [WidgetState]ui.BoxStyle,
+	Gap:          f32,
 }
 
 // Button declares a centered label in a styled box and returns whether it was activated this
-// frame. A nil Style uses the theme's button style.
+// frame. `Icon` puts a glyph before the label, and `Unknown` leaves it out. A nil Style uses the
+// theme's button style.
 Button :: proc(
 	Text:   string,
 	Config: WidgetConfig = {},
 	Style:  ^ButtonStyle = nil,
+	Icon:   ui.Icon = .Unknown,
 	loc := #caller_location,
 ) -> bool {
 	style := Style if Style != nil else &theme.Button
 	width := Config.Width.? or_else ui.Sizing{}
 	height := Config.Height.? or_else ui.Sizing{}
+	focusable := Config.Focusable.? or_else true
 
-	if widget_box({Width = width, Height = height, Pad = style.Pad, Justify = .Center, Align = .Center}, Config.Disabled, loc = loc) {
+	if widget_box({Width = width, Height = height, Pad = style.Pad, Gap = style.Gap, Justify = .Center, Align = .Center}, Config.Disabled, Focusable = focusable, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled)
-		ui.SetStyle(element, widget_style(&style.common, state))
+		ui.SetStyle(element, style.Box[state])
 		widget_cursor(element, Config.Disabled)
 
-		ui.Label(Text, {Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})
+		tint := style.Text[state]
+		if Icon != .Unknown do ui.Glyph(Icon, {Hit = .Ignore}, {Color = tint, Size = style.FontSize})
+		ui.Label(Text, {Hit = .Ignore}, {Color = tint, Size = style.FontSize, Font = style.Font})
+
+		return !Config.Disabled && ui.Activated(element)
+	}
+	return false
+}
+
+// ButtonIcon draws an icon in a styled box and returns whether it was activated this frame. It is the
+// button of the icon set, the counterpart of `Button`: the default box is square, sized by the icon, so a
+// glyph needs no row around it to be centered. It takes the same `ButtonStyle` a plain button takes.
+ButtonIcon :: proc(
+	Value:  ui.Icon,
+	Config: WidgetConfig = {},
+	Style:  ^ButtonStyle = nil,
+	loc := #caller_location,
+) -> bool {
+	style := Style if Style != nil else &theme.ButtonIcon
+	width := Config.Width.? or_else ui.Fixed(style.FontSize + style.Pad.Left + style.Pad.Right)
+	height := Config.Height.? or_else ui.Fixed(style.FontSize + style.Pad.Top + style.Pad.Bottom)
+	focusable := Config.Focusable.? or_else true
+
+	if widget_box({Width = width, Height = height, Pad = style.Pad, Justify = .Center, Align = .Center}, Config.Disabled, Focusable = focusable, loc = loc) {
+		element := ui.LastId()
+		state := widget_state(element, Config.Disabled)
+		ui.SetStyle(element, style.Box[state])
+		widget_cursor(element, Config.Disabled)
+
+		ui.Glyph(Value, {Hit = .Ignore}, {
+			Color         = style.Text[state],
+			Size          = style.FontSize,
+			TextAlign     = .Center,
+			VerticalAlign = .Center,
+		})
 
 		return !Config.Disabled && ui.Activated(element)
 	}

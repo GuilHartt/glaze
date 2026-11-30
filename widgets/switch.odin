@@ -2,16 +2,18 @@ package widgets
 
 import ui "../ui"
 
-// SwitchStyle is the switch's visual: the track off and on, the knob, the gap to its label, and the
-// size of the track.
+// SwitchStyle is the switch's visual: the shared text style, the track off and on, the knob, the gap
+// to its label, and the height of the track, which is as wide as this makes it tall. The switch paints
+// no box of its own: the capsule is the track, so it carries the border instead.
 SwitchStyle :: struct {
 	using common: WidgetStyle,
-	Track:        [WidgetState]ui.Color,
-	TrackOn:      [WidgetState]ui.Color,
-	Knob:         [WidgetState]ui.Color,
-	Gap:          f32,
-	Width:        f32,
-	Height:       f32,
+	Track:       [WidgetState]ui.Color,
+	TrackOn:     [WidgetState]ui.Color,
+	Knob:        [WidgetState]ui.Color,
+	BorderColor: [WidgetState]ui.Color,
+	BorderWidth: ui.Edges,
+	Gap:         f32,
+	Metric:      f32,
 }
 
 // Switch toggles `On` and returns whether it changed this frame.
@@ -34,14 +36,18 @@ Switch :: proc(
 		changed := !Config.Disabled && ui.Activated(element)
 		if changed do On^ = !On^
 
-		// The capsule is the box itself, so it carries the track color and the border, and the callback
-		// only paints the knob over it.
-		capsule := widget_style(&style.common, state)
-		capsule.Background = style.TrackOn[state] if On^ else style.Track[state]
-		capsule.CornerRadius = ui.Corners(style.Height / 2)
+		// The capsule is the track itself, so it carries the track color the state picks and the border,
+		// and the callback only paints the knob over it. The track is one metric tall, and wider than
+		// it is tall.
+		capsule := ui.BoxStyle{
+			Background   = style.TrackOn[state] if On^ else style.Track[state],
+			BorderColor  = style.BorderColor[state],
+			BorderWidth  = style.BorderWidth,
+			CornerRadius = ui.Corners(style.Metric / 2),
+		}
 		ui.Custom(
 			draw_switch,
-			Config = {Width = ui.Fixed(style.Width), Height = ui.Fixed(style.Height), Hit = .Pass},
+			Config = {Width = ui.Fixed(style.Metric * 2), Height = ui.Fixed(style.Metric), Hit = .Pass},
 			Style  = capsule,
 			User   = SwitchKnob{Color = style.Knob[state], On = On^},
 		)

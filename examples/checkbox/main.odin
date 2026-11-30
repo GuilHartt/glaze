@@ -18,7 +18,7 @@ main :: proc() {
 	backend.Setup()
 
 	style = widgets.CurrentCheckboxStyle()
-	style.Box = 28
+	style.Metric = 28
 	style.FontSize = 18
 	style.Pad = ui.Edge(12, 10)
 	style.Gap = 10

@@ -107,13 +107,14 @@ RectOverlaps :: #force_inline proc "contextless" (A, B: Rect) -> bool {
 }
 
 // Placement is where the last finished layout left one element: its id, its parent node, its
-// rect, and the frame it was placed in, at the index the node had.
+// rect, the size its content took, and the frame it was placed in, at the index the node had.
 @(private)
 Placement :: struct {
-	id:     ElementId,
-	parent: u32,
-	rect:   Rect,
-	frame:  u32,
+	id:      ElementId,
+	parent:  u32,
+	rect:    Rect,
+	content: Vec2,
+	frame:   u32,
 }
 
 // prev_at returns the entry for node `i`, or zero before any layout has finished.
@@ -127,6 +128,7 @@ prev_at :: proc(i: u32) -> Placement #no_bounds_check {
 Node :: struct {
 	config:       ContainerConfig,
 	style:        BoxStyle,
+	bar:          u32,
 	direction:    Direction,
 	floating:     bool,
 	base:         Vec2,
@@ -137,6 +139,13 @@ Node :: struct {
 	content:      Content,
 	id:           ElementId,
 	subtree_end:  u32,
+}
+
+// bar_style returns the scroll bar style node `n` ended up with. It is a slot in the frame's table, so a
+// node that inherits the one of its parent costs an index instead of a whole style.
+@(private)
+bar_style :: #force_inline proc "contextless" (n: ^Node) -> ScrollbarStyle {
+	return state.bars[n.bar]
 }
 
 // TextContent is a leaf that paints `text` in `font`, at `size` layout units, tinted by `color`.
@@ -230,11 +239,12 @@ resolve_axis :: proc(s: Sizing, content: f32) -> f32 {
 // padding returns the node's padding with the strip of a scroll bar added to the
 // trailing edge of the axes in `bar`.
 @(private)
-padding :: proc(n: ^Node, bar: bit_set[ScrollAxis]) -> Edges {
+padding :: proc(n: ^Node, bars: bit_set[ScrollAxis]) -> Edges {
 	p := n.config.Pad
-	strip := scrollbar_style.Thickness + scrollbar_style.Gap
-	if .Vertical in bar   do p.Right  += strip
-	if .Horizontal in bar do p.Bottom += strip
+	style := bar_style(n)
+	strip := style.Thickness + style.Gap
+	if .Vertical in bars   do p.Right  += strip
+	if .Horizontal in bars do p.Bottom += strip
 	return p
 }
 
@@ -506,6 +516,9 @@ arrange :: proc(i: u32, parent: u32) #no_bounds_check {
 		Storage(n.id, bit_set[ScrollAxis])^ = strips(n, n.content_size)
 	}
 	arrange_children(i, inner_rect(n, n.rect, n.strips))
+
+	// The children have their rects now, so the entry carries the content size the next frame reads.
+	state.prev[i].content = n.content_size
 }
 
 // arrange_children sizes the children of node i along its main axis, where a Column
