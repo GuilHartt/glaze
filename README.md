@@ -2,177 +2,187 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/glaze-logo-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/images/glaze-logo-light.svg">
-    <img alt="Glaze" width="460" src="docs/images/glaze-logo-light.svg">
+    <img alt="Glaze" width="420" src="docs/images/glaze-logo-light.svg">
   </picture>
 </p>
 
 <p align="center">
-  A small immediate-mode UI engine written in Odin.
+  <strong>A fast, backend-agnostic immediate-mode UI library for Odin.</strong>
 </p>
 
 <p align="center">
-  <a href="#features">Features</a> ·
+  <a href="#highlights">Highlights</a> ·
+  <a href="#gallery">Gallery</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#layout">Layout</a> ·
-  <a href="#interaction">Interaction</a> ·
-  <a href="#text">Text</a> ·
-  <a href="#drawing">Drawing</a> ·
+  <a href="#core-concepts">Core concepts</a> ·
   <a href="#widgets">Widgets</a> ·
-  <a href="#backends">Backends</a> ·
-  <a href="#building">Building</a>
+  <a href="#architecture">Architecture</a> ·
+  <a href="docs/CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1f1f1f"></a>
-  <img alt="Odin dev-2026-11" src="https://img.shields.io/badge/odin-dev--2026--11-1f1f1f">
+  <img alt="Odin" src="https://img.shields.io/badge/odin-dev--2026--11-1f1f1f">
 </p>
 
-Glaze is an immediate-mode UI engine written in Odin. You declare the interface every frame; the engine lays it out and hands the backend a draw list of vertices, indices and draw commands. Nothing survives a frame except what interaction, scrolling and layout keep.
+<p align="center">
+  <img alt="Glaze UI material inspector showcase" src="docs/images/showcase.png" width="880">
+</p>
 
-It has no platform dependency. A backend is one file that feeds events in and draws the list out, and raylib ships as the first of them.
+---
 
-## Features
+Glaze turns declarative per-frame Odin code into a single batched vertex/index draw list. You own the window and main loop; Glaze handles layout, interaction, focus, scrolling, typography, and vector rendering with zero platform dependencies.
 
-* Flexbox sizing: `Fit`, `Fixed`, `Grow` and `Fill`, with `Shrink`, `Min` and `Max` on the same struct.
-* Four layout passes in the order CSS uses, with wrapped text feeding back into the measurement.
-* Ids derived from the tree, so a call site never carries one. `PushId` opens a scope for loops.
-* Hover, press, click, double click, click count and focus, plus drag and drop.
-* Scrolling per axis, with the bar laid out by the engine, and `EnsureVisible`.
-* A Dear ImGui style draw list: a gradient per shape, a radius per corner, antialiasing and a clip stack.
-* An embedded font and icon set, font merging, word wrap and per line alignment.
-* No platform type in the engine, so a new backend is one file.
+## Highlights
+
+- **CSS-style Flexbox layout.** Four-pass sizing (`Fit`, `Fixed`, `Grow`, `Fill`) with bounds, scrolling, floating panels, and focus-trapped popups.
+- **Automatic element IDs.** Derived from the call tree with no string keys at call sites; use `PushId` only inside loops.
+- **Ready-to-use widgets and theming.** Includes buttons, sliders, numeric scrubbers, dropdowns, tab bars, text editors, and color pickers, all customizable at runtime via `Theme`.
+- **Embedded font and icons.** Ships with Lato Regular and 594 Lucide icons merged into a single atlas, ready to render with zero asset setup.
+- **Batched vector renderer.** Emits a single vertex and index buffer per frame with per-corner radii, gradients, antialiasing, and custom draw callbacks.
+- **One-file backends.** The core engine has no platform dependencies. Implement `Setup`, `Update`, and `Render` to target any renderer, with Raylib included.
+
+## Gallery
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img alt="Color picker and popups" src="docs/images/color-picker.png" width="100%"><br>
+      <sub><strong>Color picker & popups.</strong> HSV square, alpha rail, and RGBA/HSV/Hex inputs.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img alt="Controls, sliders, toggles and dropdowns" src="docs/images/controls.png" width="100%"><br>
+      <sub><strong>Controls & scrubbers.</strong> Buttons, icon buttons, sliders, switches, radios, and dropdowns.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img alt="Text inputs and multi-line editor" src="docs/images/text-input.png" width="100%"><br>
+      <sub><strong>Text input & editor.</strong> Filters, masks, selection, word wrap, and scrolling.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img alt="Scrollable tab bar with icons and close buttons" src="docs/images/tabs.png" width="100%"><br>
+      <sub><strong>Tab bars.</strong> Scrollable strips, paging arrows, close buttons, and disabled states.</sub>
+    </td>
+  </tr>
+</table>
 
 ## Quick start
 
-The host owns the window and the loop. Every frame runs the same sequence:
+Every frame runs the same four steps. Containers scope naturally with `if` blocks and close automatically at the end of the block:
 
 ```odin
-backend.Setup()   // once, after the platform surface exists
+backend.Setup() // once, after creating the window
 
-backend.Update()  // input, timing and the viewport
-ui.Begin()
-    if ui.Column({Pad = ui.Edge(8), Gap = 10}) {
-        ui.Label("hello")
-        if ui.Clicked() {
-            // the label was clicked
-        }
-    }
-ui.End()
-backend.Render()  // draws the vertices the frame produced
-```
+for !rl.WindowShouldClose() {
+	backend.Update()
 
-Containers nest as `if` statements, and a leaf returns its id:
+	ui.Begin()
+	if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(24), Gap = 12}) {
+		ui.Label("Settings", Style = {Size = 20})
+		widgets.Checkbox("Enable shadows", &shadows)
+		widgets.HSlider(&roughness, f32(0), f32(1))
+		if widgets.Button("Save", {Width = ui.Fixed(120)}, Icon = .Check) {
+			save()
+		}
+	}
+	ui.End()
 
-```odin
-if ui.Row({Width = ui.Fill(), Pad = ui.Edge(16), Gap = 12, Align = .Center}) {
-    ui.Label("Settings", Style = {Size = 22})
-    if widgets.Button("Save", Width = ui.Fixed(120)) {
-        Save()
-    }
+	rl.BeginDrawing()
+	rl.ClearBackground(rl.BLACK)
+	backend.Render()
+	rl.EndDrawing()
 }
 ```
 
-Run an example to see it move:
+Run any example directly with Odin:
 
+```sh
+odin run examples/color
 ```
-odin run examples/buttons
+
+For release builds, turn on optimizations and disable debug assertions (runtime misuse reports route cleanly to `ui.BindError`):
+
+```sh
+odin build examples/color -o:speed -disable-assert
 ```
 
-## Layout
+## Core concepts
 
-`Row` and `Column` open a container that closes at the end of the block. `Open` and `Close` are the same pair without the sugar, for a widget that builds its own container.
+### Layout & sizing
 
-`ui.Fit()` hugs the content, `ui.Fixed(px)` sets an exact size, `ui.Grow(weight)` takes a weighted share of the leftover space and `ui.Fill(weight)` divides the parent's space ignoring content. Bounds are fields on the same struct: `{Kind = .Fit, Min = 120, Max = 320}`.
-
-Layout runs four passes in the order CSS runs them: intrinsic widths from the inside out, final widths from the outside in, intrinsic heights once every width is known, positions from the outside in. Floats are placed last, so every anchor is already arranged.
-
-`Gap` spaces the children, `Justify` spreads them along the main axis and `Align` places them across it, where `Stretch` only touches children that did not size themselves. `Scroll` takes a `ScrollMode` per axis: `Auto`, `Reserve` and `Always` take a strip for the bar, `Hidden` scrolls without one, and `Overlay` floats the bar over the content.
-
-## Interaction
-
-An element id derives from its parent and its position in the tree, so a call site never carries one. `LastId` returns the element just declared and `ElementRect` answers its rect from the last published frame.
-
-`Hovered`, `Pressed`, `Clicked`, `DoubleClicked`, `ClickCount`, `Focused` and `Activated` take an element id, or the last element declared when it is omitted. `HoveredId`, `PressedId`, `ClickedId` and `FocusedId` answer with an id instead, which is what a container or a global shortcut needs.
-
-`Hit` decides what an element does with the pointer: `Ignore` hides it and its subtree, `Pass` observes without owning, `Stop` owns the whole box and `Auto` owns when nothing above it stops. `Storage(Element, T)` holds the per element state that outlives the frame.
-
-## Text
-
-Lato Regular is embedded, so `Label` renders with no setup and no asset to ship. More fonts come from `AddFontData` and `AddFontFile`, and `AddFallbackFont` makes a second font supply the glyphs the first one lacks, which is how an icon font joins a text font.
-
-A font is loaded with a `FontStyle`: `Shift` moves its glyphs down by that many em, which is how a font whose baseline disagrees with its neighbour is aligned, and `Borrow` keeps the engine from freeing data the caller owns, as with a font compiled into the binary.
-
-Lucide is embedded as the icon set, under its own license in `ui/fonts/Lucide-ISC.txt`, and already merged into Lato, so one string carries text and icons. `Icon` names the 594 pictures it ships, `IconText` returns the string to draw, and the glyphs are already shifted to sit on the text baseline, so no call site adjusts anything.
+`Row` and `Column` lay out children along their main axis using CSS-style sizing: `ui.Fit()` hugs content, `ui.Fixed(px)` sets an exact size, `ui.Grow(w)` expands from content size, and `ui.Fill(w)` divides available space evenly. Scrolling is configured per axis (`Auto`, `Reserve`, `Always`, `Hidden`, `Overlay`).
 
 ```odin
-ui.Label(ui.IconText(.X), Style = {Size = 16})
+if ui.Row({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(16), Gap = 16}) {
+	if ui.Column({Width = ui.Fixed(240), Height = ui.Fill(), Scroll = {Vertical = .Auto}}) {
+		// scrollable sidebar
+	}
+	if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Gap = 12}) {
+		// main content
+	}
+}
 ```
 
-`WrapMode.Word` breaks text at the width it was given, `TextAlign` places each line across it and `VerticalAlign` places the whole block down the height. `MaxLines` cuts the text at a line limit, and `Ellipsis` ends the cut line with `…`. Measured lines are cached by text, font and size, so a label that does not change costs a lookup.
+### Popups & focus
 
-## Drawing
+Popups are managed as a stack keyed by their trigger element, with configurable flags (`TrapFocus`, `CloseOnOutside`, `CloseOnEscape`, `RestoreFocus`). `Tab` / `Shift+Tab` stay confined inside a trapped popup without auto-focusing elements on open.
 
-Any element paints a box through `BoxStyle`: a background that is a flat color or a four corner gradient, a radius per corner, and a border per side. Containers and leaves take one, so a leaf that needs a background needs no container around it.
+```odin
+if widgets.Button("Options", {Width = ui.Fixed(140)}) {
+	if ui.IsPopupVisible(trigger) do ui.HidePopup(trigger)
+	else do ui.ShowPopup(trigger)
+}
 
-For everything else there is a draw list, shaped after Dear ImGui's `ImDrawList`: `AddRectFilled`, `AddRectStroke`, `AddRectGradient`, `AddCircleFilled`, `AddCircleStroke`, `AddCircleGradient`, `AddArc`, `AddTriangleFilled`, `AddTriangleStroke`, `AddTriangleGradient`, `AddPolygonFilled`, `AddPolygonStroke`, `AddPolygonGradient`, `AddRegularPolygonFilled`, `AddRegularPolygonStroke`, `AddRegularPolygonGradient`, `AddLine`, `AddImage`, `AddImageGradient` and `AddText`.
+if ui.Popup(trigger, Offset = {0, 40}, Config = {Width = ui.Fixed(220), Pad = ui.Edge(12)}) {
+	if widgets.Button("Export", {Width = ui.Fill()}, Icon = .Download) {
+		export_scene()
+		ui.HidePopup() // closes the topmost popup
+	}
+}
+```
 
-Shapes carry a one pixel transparent fringe, so their edges blend into what is behind them. `SetAntialias(false)` turns it off. Everything a frame emits lands in one vertex and index buffer, and a draw command is cut only when the texture or the clip changes.
+To build custom containers, floating panels, or popups that own their own scope, pair the low-level primitives `OpenNode`, `OpenFloating`, and `OpenPopup` with `CloseNode`.
 
-`Custom` is the leaf whose look is a callback, run once its rect is known. Its `User` value is copied into the frame, so a widget can hand its context to the callback without allocating.
+### Typography, icons & theming
+
+Lato Regular and 594 Lucide icons are embedded and merged out of the box, with no external assets required. Load additional fonts with `ui.AddFontFile` or `ui.AddFontData`, customize every widget through `widgets.Theme` and `widgets.SetTheme`, or paint custom geometry with `ui.Custom` and the draw list (`AddRectGradient`, `AddCircleStroke`, `AddArc`, `AddPolygonFilled`, and more).
+
+```odin
+theme := widgets.DefaultTheme()
+theme.Color[.Accent] = ui.Hex(0x8B5CF6)
+widgets.SetTheme(theme)
+
+ui.Glyph(.Sparkles, Style = {Color = theme.Color[.Accent], Size = 18})
+```
+
+### Backends
+
+A backend is a single file with three entry points (`Setup`, `Update`, `Render`) and owns neither the window nor the loop. Everything enters the engine via `ui.Add*` (pointer, keyboard, typed UTF-8 text, wheel, DPI scale, delta time) and renders out via `ui.DrawData()` and `ui.Cursor()`. Use `ui.SetUiScale` to zoom the entire interface independently of platform DPI.
 
 ## Widgets
 
-`widgets` is a separate package built on the engine alone: `Button`, `Checkbox`, a `Theme` with the palette, the metrics and the default style of every widget, and `SetTheme` to swap it at runtime.
+| Category | Widgets | Examples |
+| :--- | :--- | :--- |
+| **Actions** | `Button`, `ButtonIcon` | [`examples/buttons`](examples/buttons/main.odin) |
+| **Selection** | `Checkbox`, `RadioButton`, `Switch`, `DropDown` | [`checkbox`](examples/checkbox/main.odin) · [`radio`](examples/radio/main.odin) · [`switch`](examples/switch/main.odin) · [`dropdown`](examples/dropdown/main.odin) |
+| **Values** | `HSlider`, `VSlider`, `NumberInput` | [`examples/slider`](examples/slider/main.odin) |
+| **Color** | `ColorField`, `ColorPicker`, `Swatch` | [`examples/color`](examples/color/main.odin) |
+| **Text** | `Label`, `TextInput`, `TextEdit` | [`text`](examples/text/main.odin) · [`textinput`](examples/textinput/main.odin) |
+| **Navigation & Layout** | `TabBar`, `Popup`, `Floating`, `HSeparator`, `VSeparator` | [`examples/tabbar`](examples/tabbar/main.odin) |
 
-```odin
-if widgets.Button("Save", Width = ui.Fixed(140)) {
-    Save()
-}
+## Architecture
 
-widgets.Checkbox("Remember me", &Remember)
+```text
+ui/        Core engine: layout, interaction, focus, popups, scrolling, text, icons, draw list
+widgets/   Themeable widget kit built strictly on top of ui/
+backends/  Platform adapters (Raylib included: Setup, Update, Render)
+examples/  Standalone runnable demos
+docs/      Changelog and visual assets
 ```
-
-`examples/buttons` shows the buttons side by side and `examples/checkbox` a checkbox in its three states.
-
-## Backends
-
-A backend is one file with three entry points, and it owns neither the window nor the loop.
-
-* `Setup` binds the clipboard and uploads the font atlas. Call it once, after the surface exists.
-* `Update` feeds the frame: pointer, buttons, wheel, keys, typed text, the framebuffer size, the DPI scale and the delta time.
-* `Render` walks `DrawData()`, drawing each command with the clip and the texture it carries, and applies the cursor `Cursor()` asks for.
-
-Everything the engine consumes arrives through `ui.Add*` and everything a widget reads leaves through a `ui.*` query, so no engine code names a backend type.
-
-## Building
-
-The library reads its settings from Odin's build mode, so there is nothing to configure. Build an example with `-debug` while developing:
-
-```
-odin run examples/buttons -debug
-```
-
-A build meant for other people turns the optimizer on and drops the asserts:
-
-```
-odin build examples/buttons -o:speed -disable-assert
-```
-
-* `-o:speed` turns the optimizer on. The Odin default, `-o:minimal`, does little.
-* With asserts on, a misuse traps: an unbalanced `PushId`, a duplicate element id. With `-disable-assert` the library reports through `BindError` and keeps running.
-
-`BindError` is worth wiring in a build that ships. `SetUiScale` zooms the whole interface over the platform scale, so an application can offer 1x or 2x without touching a layout.
-
-## Repository layout
-
-* `ui/` holds the engine: layout, interaction, scrolling, the draw list and its shapes, text and fonts.
-* `widgets/` holds the button, the checkbox and the theme, built on the engine alone.
-* `backends/` holds one file per backend, each with the same three entry points.
-* `examples/` holds runnable programs that import the engine and a backend.
-* `docs/` holds the [changelog](docs/CHANGELOG.md) and the images.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+MIT License. See [LICENSE](LICENSE). Embedded Lucide icons are licensed under ISC (`ui/fonts/Lucide-ISC.txt`).
 
-Copyright (C) 2026 Guilherme Avelar
+Copyright (C) 2026 Guilherme Avelar.
