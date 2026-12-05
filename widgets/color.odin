@@ -91,16 +91,14 @@ ColorField :: proc(
 		Swatch(Value^, {Width = ui.Fixed(style.Chip), Height = ui.Fixed(style.Chip), Hit = .Ignore})
 		ui.Label(string(field.Label[:]), {Width = ui.Fill(), Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})
 
-		if !Config.Disabled && ui.Activated(element) do field.Open = !field.Open
-
-		if field.Open && !Config.Disabled {
+		if Config.Disabled {
+			if ui.IsPopupVisible(element) do ui.HidePopup(element)
+		} else {
+			if ui.Activated(element) {
+				if ui.IsPopupVisible(element) do ui.HidePopup(element)
+				else do ui.ShowPopup(element)
+			}
 			changed = color_popup(Value, field, element, style, Parts)
-		}
-
-		// A press anywhere else closes the picker. The panel is its own floating layer, so the pointer
-		// over it reaches the field's hover chain only through `field.Panel`.
-		if field.Open && ui.MousePressed(.Left) && !ui.Hovered(element) && !ui.Hovered(field.Panel) {
-			field.Open = false
 		}
 	}
 	return changed
@@ -133,11 +131,9 @@ ColorPicker :: proc(
 color_popup :: proc(Value: ^ui.Color, State: ^color_state, Element: ui.ElementId, Style: ^ColorFieldStyle, Parts: ColorParts) -> bool {
 	style := &theme.ColorPicker
 	rect := ui.ElementRect(Element)
-	panel := Style.Box[.Default]
 
 	changed := false
-	if ui.Floating(Element, {0, rect.h + Style.Gap}, {}, {Width = ui.Fixed(rect.w), Pad = ui.Edge(Style.Pad.Left), Hit = .Pass}, panel) {
-		State.Panel = ui.LastId()
+	if ui.Popup(Element, ui.AnchorKind.Parent, {0, rect.h + Style.Gap}, {}, {Width = ui.Fixed(rect.w), Pad = ui.Edge(Style.Pad.Left), Hit = .Pass}, Style.Box[.Default]) {
 		if ui.Column({Width = ui.Fill(), Gap = style.Gap}) {
 			changed = color_controls(Value, State, Parts, style, false)
 		}
@@ -194,13 +190,10 @@ picker_height :: proc(Style: ^ColorPickerStyle, Parts: ColorParts) -> f32 {
 
 // color_state is what the picker keeps between frames. Hue and saturation are lost when a color goes grey
 // or black, so they live here and are only read back from the color when something else changed it. `Hex`
-// is the buffer of the hex field, which an edit types into, `Label` is the text the compact field shows,
-// and `Panel` is the popup the field keeps open.
+// is the buffer of the hex field, which an edit types into, and `Label` is the text the compact field shows.
 @(private="file")
 color_state :: struct {
 	H, S, V: f32,
-	Open:    bool,
-	Panel:   ui.ElementId,
 	Hex:     [dynamic]u8,
 	Label:   [7]u8,
 }
@@ -311,7 +304,7 @@ picker_drag :: proc(Element: ui.ElementId, Enabled: bool) -> (ui.Rect, bool) {
 // down, the way every picker draws it.
 @(private="file")
 color_field :: proc(State: ^color_state, Style: ^ColorPickerStyle, Disabled: bool, loc := #caller_location) -> bool {
-	if widget_box({Width = ui.Fill(), Height = ui.Fixed(Style.FieldHeight)}, Disabled, loc = loc) {
+	if widget_box({Width = ui.Fill(), Height = ui.Fixed(Style.FieldHeight)}, Disabled, Focusable = false, loc = loc) {
 		box := ui.LastId()
 		widget_cursor(box, Disabled)
 
@@ -339,7 +332,7 @@ color_field :: proc(State: ^color_state, Style: ^ColorPickerStyle, Disabled: boo
 // color_rail is one rail with a thumb: the hue across, or the alpha across.
 @(private="file")
 color_rail :: proc(State: ^color_state, Alpha: ^u8, Rail: ColorRail, Style: ^ColorPickerStyle, Disabled: bool, loc := #caller_location) -> bool {
-	if widget_box({Width = ui.Fill(), Height = ui.Fixed(Style.BarHeight)}, Disabled, loc = loc) {
+	if widget_box({Width = ui.Fill(), Height = ui.Fixed(Style.BarHeight)}, Disabled, Focusable = false, loc = loc) {
 		box := ui.LastId()
 		widget_cursor(box, Disabled)
 
