@@ -340,7 +340,7 @@ content_width :: proc(Block, View: f32) -> f32 {
 }
 
 // index_at_x returns the byte offset whose advance is nearest `X`, in layout units.
-@(private="file")
+@(private)
 index_at_x :: proc(Text: string, X: f32, Font: ui.Font, Size: f32) -> int {
 	cursor, width, best, distance := 0, f32(0), 0, abs(X)
 

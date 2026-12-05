@@ -109,7 +109,7 @@ TextInput :: proc(
 
 // TextInputVisual is everything the paint callback needs, copied into the frame so it can hold a
 // view of the text.
-@(private="file")
+@(private)
 TextInputVisual :: struct {
 	Text:             string,
 	Caret:            int,
@@ -152,7 +152,7 @@ display_at :: proc(Text: []u8, At, MaskSize: int) -> int {
 }
 
 // draw_text_input paints the line, the selection, the caret and the placeholder inside the box.
-@(private="file")
+@(private)
 draw_text_input :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 	visual := (^TextInputVisual)(User)
 	height := line_height(visual.Font, visual.Size)
