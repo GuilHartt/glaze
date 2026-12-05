@@ -251,29 +251,30 @@ event_begin :: proc() #no_bounds_check {
 			state.press_ids[button] = 0
 		}
 	}
+
+	popup_outside()
 }
 
 // next_focus returns the next focusable element after `Current` in declaration order, or 0
 // when none exists. `Back` walks the order backwards, and the walk wraps around.
 @(private)
-next_focus :: proc(Current: ElementId, Back: bool) -> ElementId {
-	count := len(state.nodes)
-	if count == 0 do return 0
+next_focus :: proc(Current: ElementId, Back: bool, Lo, Hi: u32) -> ElementId {
+	if Lo >= Hi do return 0
+	lo, hi := int(Lo), int(Hi)
 
-	start := count - 1 if Back else 0
-	for &n, i in state.nodes {
+	start := hi - 1 if Back else lo
+	for &n, i in state.nodes[lo:hi] {
 		if n.id == Current {
-			start = i - 1 if Back else i + 1
+			start = lo + i - 1 if Back else lo + i + 1
 			break
 		}
 	}
 
 	step := -1 if Back else 1
-	for _ in 0 ..< count {
-		if start < 0 do start = count - 1
-		if start >= count do start = 0
-		n := &state.nodes[start]
-		if n.config.Focusable do return n.id
+	for _ in 0 ..< hi - lo {
+		if start < lo do start = hi - 1
+		if start >= hi do start = lo
+		if state.nodes[start].config.Focusable do return state.nodes[start].id
 		start += step
 	}
 
@@ -323,8 +324,17 @@ focus_target :: proc(Index: u32) -> ElementId #no_bounds_check {
 // element leaves Ctrl+Tab to its widget.
 @(private)
 focus_begin :: proc() {
+	Lo, Hi, Trapped := popup_focus_range()
+	if Trapped && state.focus_id != 0 && !popup_contains(state.focus_id) {
+		state.focus_id = 0
+	}
 	if MousePressed(.Left) {
-		state.focus_id = focus_target(node_of(state.press_ids[.Left]))
+		if !Trapped {
+			state.focus_id = focus_target(node_of(state.press_ids[.Left]))
+		} else if popup_contains(state.press_ids[.Left]) || popup_hit(MousePos()) {
+			target := focus_target(node_of(state.press_ids[.Left]))
+			state.focus_id = target if popup_contains(target) else 0
+		}
 	}
 
 	if !KeyPressed(.Tab) do return
@@ -336,7 +346,7 @@ focus_begin :: proc() {
 	} else if claimed != ctrl {
 		return
 	}
-	state.focus_id = next_focus(state.focus_id, shift)
+	state.focus_id = next_focus(state.focus_id, shift, Lo, Hi)
 }
 
 // PAYLOAD_MAX is the largest drag payload that travels inline, in bytes. Larger data goes by a

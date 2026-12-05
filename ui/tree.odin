@@ -89,28 +89,29 @@ Screen :: struct {
 
 @(private)
 State :: struct {
-	screen:      Screen,
-	frame:       u32,
-	clicks:      [MouseButton]Click,
-	hover_ids:   [dynamic]ElementId,
-	hover_owner: ElementId,
-	press_ids:   [MouseButton]ElementId,
-	press_pos:   [MouseButton]Vec2,
-	click_ids:   [MouseButton]ElementId,
-	focus_id:    ElementId,
-	tab_claim:   ElementId,
-	drag:        ScrollDrag,
-	drag_drop:   DragDrop,
-	cursor:      CursorIcon,
-	storage:     StorageTable,
-	prev:        [dynamic]Placement,
-	published:   u32,
-	nodes:       [dynamic]Node,
-	scopes:      [dynamic]Scope,
-	floats:      [dynamic]Float,
-	flexes:      [dynamic]Flex,
-	bars:        [dynamic]ScrollbarStyle,
-	user_data:   [dynamic]u8,
+	screen:       Screen,
+	frame:        u32,
+	clicks:       [MouseButton]Click,
+	hover_ids:    [dynamic]ElementId,
+	hover_owner:  ElementId,
+	press_ids:    [MouseButton]ElementId,
+	press_pos:    [MouseButton]Vec2,
+	click_ids:    [MouseButton]ElementId,
+	focus_id:     ElementId,
+	tab_claim:    ElementId,
+	drag:         ScrollDrag,
+	drag_drop:    DragDrop,
+	cursor:       CursorIcon,
+	storage:      StorageTable,
+	prev:         [dynamic]Placement,
+	published:    u32,
+	nodes:        [dynamic]Node,
+	scopes:       [dynamic]Scope,
+	floats:       [dynamic]Float,
+	popups:       [dynamic]PopupEntry,
+	flexes:       [dynamic]Flex,
+	bars:         [dynamic]ScrollbarStyle,
+	user_data:    [dynamic]u8,
 }
 
 @(private)
@@ -196,6 +197,7 @@ End :: proc() {
 	layout()
 	draw_build()
 	drag_drop_end()
+	popup_escape()
 	input_end_frame()
 	if !MouseDown(.Left) && !MouseReleased(.Left) do state.drag = {}
 }
@@ -429,7 +431,7 @@ current_parent :: proc() -> u32 {
 // Floating opens a node out of the flow at `Offset` from `Anchor`, painted and hit above the
 // tree. `Pivot` picks the point of the float that lands on the anchor, and the rect is clamped
 // to the viewport. The block is its scope, and `LastId` is its id. A widget that owns the float
-// itself opens it with `OpenNode` and `FloatNode`, and carries the deferral its own way.
+// itself opens it with `OpenFloating`, and carries the deferral its own way.
 @(require_results, deferred_none = CloseNode)
 Floating :: proc(
 	Anchor:    Anchor = AnchorKind.Parent,
@@ -440,20 +442,25 @@ Floating :: proc(
 	Direction: Direction = .Column,
 	loc := #caller_location,
 ) -> bool #no_bounds_check {
-	parent := current_parent()
-	OpenNode(Config, Style, Direction, loc)
-	float_node(parent, Anchor, Offset, Pivot)
+	OpenFloating(Anchor, Offset, Pivot, Config, Style, Direction, loc)
 	return true
 }
 
-// FloatNode takes the node just opened out of the flow, placing it at `Offset` from `Anchor`. It is
-// what a widget uses to build its own float, after `OpenNode` and before the block its caller writes.
-FloatNode :: proc(Anchor: Anchor = AnchorKind.Parent, Offset: Vec2 = {}, Pivot: Vec2 = {}) #no_bounds_check {
-	if len(state.nodes) == 0 {
-		report("ui: FloatNode without a matching OpenNode")
-		return
-	}
-	float_node(current_parent(), Anchor, Offset, Pivot)
+// OpenFloating opens a node out of the flow at `Offset` from `Anchor` and returns its id, without
+// closing it. It is what a widget uses to build its own float, pairing it with `CloseNode`.
+OpenFloating :: proc(
+	Anchor:    Anchor = AnchorKind.Parent,
+	Offset:    Vec2 = {},
+	Pivot:     Vec2 = {},
+	Config:    ContainerConfig = {},
+	Style:     BoxStyle = {},
+	Direction: Direction = .Column,
+	loc := #caller_location,
+) -> ElementId #no_bounds_check {
+	parent := current_parent()
+	id := OpenNode(Config, Style, Direction, loc)
+	float_node(parent, Anchor, Offset, Pivot)
+	return id
 }
 
 // float_node records the last node as a float declared in `parent`.
