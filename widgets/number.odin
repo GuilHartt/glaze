@@ -53,9 +53,10 @@ number_input :: proc(
 		focused := !Config.Disabled && ui.Focused(element)
 
 		LABEL_GAP :: 4
-		label_style := ui.LabelStyle{Color = style.Text[state], Size = style.FontSize, Font = style.Font}
+		prefix_color := style.Prefix if (!Config.Disabled && style.Prefix.a > 0) else style.Text[state]
+		suffix_color := style.Suffix if (!Config.Disabled && style.Suffix.a > 0) else style.Text[state]
 		if Config.Prefix != "" {
-			ui.Label(Config.Prefix, {Pad = {Right = LABEL_GAP}, Hit = .Ignore}, label_style)
+			ui.Label(Config.Prefix, {Pad = {Right = LABEL_GAP}, Hit = .Ignore}, {Color = prefix_color, Size = style.FontSize, Font = style.Font})
 		}
 
 		// The value scrolls under a fixed prefix and suffix, so the text keeps its own box.
@@ -189,7 +190,7 @@ number_input :: proc(
 		}
 
 		if Config.Suffix != "" {
-			ui.Label(Config.Suffix, {Pad = {Left = LABEL_GAP}, Hit = .Ignore}, label_style)
+			ui.Label(Config.Suffix, {Pad = {Left = LABEL_GAP}, Hit = .Ignore}, {Color = suffix_color, Size = style.FontSize, Font = style.Font})
 		}
 	}
 	return changed

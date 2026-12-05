@@ -5,13 +5,15 @@ import "core:unicode/utf8"
 import ui "../ui"
 
 // TextStyle is what a text field paints: the shared text style, the box each state paints, and the
-// color of the caret, of the selection and of the placeholder.
+// color of the caret, of the selection, of the placeholder, and of any prefix or suffix.
 TextStyle :: struct {
 	using common: WidgetStyle,
 	Box:          [WidgetState]ui.BoxStyle,
 	Caret:        ui.Color,
 	Selection:    ui.Color,
 	Placeholder:  ui.Color,
+	Prefix:       ui.Color,
+	Suffix:       ui.Color,
 }
 
 // CharFilter screens a rune that typing or pasting puts in the text: the returned rune replaces it,

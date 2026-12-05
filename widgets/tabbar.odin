@@ -100,8 +100,13 @@ TabBar :: proc(
 	// with the gap that keeps the strip off it. It takes the tone the selected tab actually paints, so a
 	// disabled bar merges the same way an enabled one does.
 	selected := widget_state(0, Config.Disabled, Activated = false)
-	page := ui.BoxStyle{Background = style.Selected[selected].Background, CornerRadius = style.PageCorners}
-	page_node := ui.OpenNode({Width = width, Height = ui.Fill(), Gap = style.PageGap, Hit = .Ignore if Config.Disabled else .Stop}, page, .Column, loc)
+	page := ui.BoxStyle{
+		Background   = style.Selected[selected].Background,
+		BorderColor  = style.Strip.BorderColor,
+		BorderWidth  = ui.Edge(style.Strip.BorderWidth.Bottom),
+		CornerRadius = style.PageCorners,
+	}
+	page_node := ui.OpenNode({Width = width, Height = ui.Fill(), Gap = style.PageGap, Clip = true, Hit = .Ignore if Config.Disabled else .Stop}, page, .Column, loc)
 	if bar, ok := style.Scrollbar.?; ok do ui.SetScrollbar(page_node, bar)
 
 	// Ctrl+Tab and Ctrl+Shift+Tab walk the tabs and wrap, like an editor or a browser.
@@ -111,14 +116,13 @@ TabBar :: proc(
 		shortcut_frame = ui.FrameCount()
 	}
 
-	// The strip is one row: the paging control, then the tabs in their own scrolling row. The left and right
-	// strips of `StripPad` are applied here, once, so the arrows and the first tab start at the same inset and
-	// the pad never shifts the arrows when they appear. The arrows keep the top and bottom pad themselves, off
-	// the strip's edges. The tabs row reaches one border past the strip's bottom edge, so a tab's box paints
-	// over the whole band of the hairline instead of leaving half of it poking out under the selected tab.
-	reach := style.TabHeight + style.Strip.BorderWidth.Bottom
-	strip_pad := ui.Edges{Left = style.StripPad.Left, Right = style.StripPad.Right}
-	if ui.Row({Width = ui.Fill(), Height = ui.Fixed(style.TabHeight), Pad = strip_pad, Align = .Start}, style.Strip) {
+	// The strip is one row: the paging control, then the tabs in their own scrolling row. `StripPad`
+	// keeps the tabs off the left, right and top edges, while the tabs row reaches past the strip's
+	// bottom hairline and its antialias fringe so the selected tab merges seamlessly into the page.
+	reach := style.TabHeight + style.Strip.BorderWidth.Bottom + 1
+	strip_pad := ui.Edges{Left = style.StripPad.Left, Right = style.StripPad.Right, Top = style.StripPad.Top}
+	strip_height := style.TabHeight + style.StripPad.Top + style.Strip.BorderWidth.Bottom
+	if ui.Row({Width = ui.Fill(), Height = ui.Fixed(strip_height), Pad = strip_pad, Align = .Start}, style.Strip) {
 		// The control comes before the row, so it reads where the row ended up last frame.
 		row := ui.Storage(ui.LastId(), ui.ElementId)
 
@@ -158,12 +162,11 @@ close_bar :: proc() {
 }
 
 // tab_arrows is the paging control: a back and a forward button that jump one tab. Each turns off at
-// its end. It keeps the strip's top and bottom pad, so the buttons sit off the bar's edges instead of
-// touching them, and one height, so they line up with each other.
+// its end. It centers inside the tab height and keeps a gap to the tabs beside it.
 @(private="file")
 tab_arrows :: proc(Current: ^int, Count: int, Style: ^TabBarStyle, Disabled: bool) {
 	size := ui.Fixed(Style.TabHeight - Style.StripPad.Top - Style.StripPad.Bottom)
-	group := ui.Edges{Right = Style.StripPad.Right, Top = Style.StripPad.Top, Bottom = Style.StripPad.Bottom}
+	group := ui.Edges{Right = Style.StripPad.Right}
 	if ui.Row({Width = ui.Fit(), Height = ui.Fill(), Pad = group, Gap = Style.TabGap, Align = .Center}) {
 		if ButtonIcon(.ChevronLeft, {Width = size, Height = size, Disabled = Disabled || Current^ == 0, Focusable = false}, &Style.Arrows) {
 			Current^ = max(Current^ - 1, 0)

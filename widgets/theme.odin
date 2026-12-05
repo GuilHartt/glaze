@@ -235,11 +235,15 @@ DefaultTheme :: proc() -> Theme {
 		// The hairline runs along the bottom of the strip, between the bar and the page, and the selected
 		// tab is drawn over it in the page's own tone, so the two read as one piece.
 		Strip = {
-			Background  = value.Color[.Background],
-			BorderColor = value.Color[.BorderColor],
-			BorderWidth = {Bottom = 1},
+			Background   = value.Color[.Background],
+			BorderColor  = value.Color[.BorderColor],
+			BorderWidth  = {Bottom = 1},
+			CornerRadius = {
+				TopLeft  = max(value.Metric[.Radius] - 1, 0),
+				TopRight = max(value.Metric[.Radius] - 1, 0),
+			},
 		},
-		StripPad = ui.Edge(8, 3),
+		StripPad = ui.Edge(8, 4),
 		// Tall enough to hold the text with room around it, so a tab reads as a raised piece of chrome.
 		TabHeight = value.Metric[.FontSize] + 16,
 		TabGap    = 2,
@@ -282,7 +286,7 @@ DefaultTheme :: proc() -> Theme {
 		// says which one is current.
 		Indicator = {
 			Edge      = .Top,
-			Thickness = 1,
+			Thickness = 2,
 			Color     = {
 				.Default = value.Color[.Accent],
 				.Hovered = value.Color[.Accent],
@@ -290,10 +294,7 @@ DefaultTheme :: proc() -> Theme {
 				.Disable = value.Color[.BorderColor],
 			},
 		},
-		PageCorners = {
-			BottomLeft  = value.Metric[.Radius],
-			BottomRight = value.Metric[.Radius],
-		},
+		PageCorners = ui.Corners(value.Metric[.Radius]),
 		PagePad = ui.Edge(24, 18),
 		PageGap = 0,
 		Close   = {
@@ -349,10 +350,10 @@ DefaultTheme :: proc() -> Theme {
 
 	value.Slider = {
 		Track = {
-			.Default = value.Color[.SurfacePressed],
-			.Hovered = value.Color[.SurfacePressed],
-			.Pressed = value.Color[.SurfacePressed],
-			.Disable = value.Color[.SurfaceDisabled],
+			.Default = value.Color[.BorderColor],
+			.Hovered = value.Color[.BorderColor],
+			.Pressed = value.Color[.BorderColor],
+			.Disable = value.Color[.SurfaceHovered],
 		},
 		Fill = {
 			.Default = value.Color[.Accent],
@@ -378,6 +379,8 @@ DefaultTheme :: proc() -> Theme {
 		Caret       = value.Color[.Text],
 		Selection   = ui.Hex(0x5B8CFF, 90),
 		Placeholder = value.Color[.Disabled],
+		Prefix      = value.Color[.Muted],
+		Suffix      = value.Color[.Muted],
 	}
 
 	// The channel rows pack four fields into the picker width, so they follow the theme's field with a
