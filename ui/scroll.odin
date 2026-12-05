@@ -179,9 +179,10 @@ shows_bar :: proc(n: ^Node, Axis: ScrollAxis, content: Vec2) -> bool {
 		// Hover covers the wheel, since it only reaches a box the pointer is over, and the drag keeps
 		// the bar when the pointer leaves. A move with no pointer on the box still shows it a moment.
 		OVERLAY_SHOW :: f32(1.2)
+		last := Storage(n.id, f32)^
 		return RectContains(n.rect, MousePos()) ||
 			state.drag.id == n.id ||
-			time.Total - Storage(n.id, f32)^ < OVERLAY_SHOW
+			(last > 0 && time.Total - last < OVERLAY_SHOW)
 	}
 	}
 	return false

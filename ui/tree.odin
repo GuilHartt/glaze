@@ -334,20 +334,29 @@ ContentExtent :: proc(Element: ElementId = 0) -> Vec2 {
 	}
 }
 
+// published_placement returns the placement the last finished layout gave `Element`, and whether it was found.
+@(private)
+published_placement :: proc(Element: ElementId) -> (p: Placement, ok: bool) {
+	#reverse for &prev in state.prev {
+		if prev.frame == state.published && prev.id == Element do return prev, true
+	}
+	return {}, false
+}
+
 // ContentRect returns the rect the children of `Element` are placed in: its rect inside the padding, the
 // border and the scroll strips, as the last finished layout placed it. An `Element` of 0 targets the last
 // element declared.
 ContentRect :: proc(Element: ElementId = 0) -> Rect {
 	target := target_id(Element)
 
-	rect, found := published_rect(target)
+	prev, found := published_placement(target)
 	if !found do return {}
 
 	i := node_of(target)
-	if i == NO_NODE do return rect
+	if i == NO_NODE do return prev.rect
 
 	n := &state.nodes[i]
-	return inner_rect(n, rect, n.strips)
+	return inner_rect(n, prev.rect, prev.strips)
 }
 
 // published_content returns the content size the last finished layout measured for `Element`, and whether it

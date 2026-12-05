@@ -590,8 +590,10 @@ path_stroke :: proc(List: ^DrawList, Tint: Color, Thickness: f32 = 1, Closed: bo
 	stride := 4 if feather > 0 else 2
 	start := len(List.indices)
 	base := u32(len(List.vertices))
-	reserve(&List.vertices, len(List.vertices) + n * stride)
-	reserve(&List.indices, len(List.indices) + n * stride * 3)
+	extra_verts := 8 if (!Closed && feather > 0) else 0
+	extra_indices := 36 if (!Closed && feather > 0) else 0
+	reserve(&List.vertices, len(List.vertices) + n * stride + extra_verts)
+	reserve(&List.indices, len(List.indices) + n * stride * 3 + extra_indices)
 
 	faded := Tint
 	faded.a = 0
@@ -622,8 +624,34 @@ path_stroke :: proc(List: ^DrawList, Tint: Color, Thickness: f32 = 1, Closed: bo
 		}
 	}
 
+	// Open paths need a fringe across both cut ends as well, or a diagonal end stair-steps.
+	if !Closed && feather > 0 {
+		stroke_cap(List, base, List.path[0].pos, List.path[0].pos - List.path[1].pos, List.offsets[0], half, outer, feather, uv, faded, false)
+		stroke_cap(List, base + u32((n - 1) * stride), List.path[n - 1].pos, List.path[n - 1].pos - List.path[n - 2].pos, List.offsets[n - 1], half, outer, feather, uv, faded, true)
+	}
+
 	if count := len(List.indices) - start; count > 0 do mesh_command(List, u32(count))
 	clear(&List.path)
+}
+
+// stroke_cap appends the 1px antialias fringe past one open end of a stroke.
+@(private="file")
+stroke_cap :: proc(List: ^DrawList, EdgeBase: u32, Pos, OutDir, Miter: Vec2, Half, Outer, Feather: f32, UV: Vec2, Faded: Color, Forward: bool) {
+	length := math.sqrt(OutDir.x * OutDir.x + OutDir.y * OutDir.y)
+	if length <= EDGE_MIN do return
+	dir := (OutDir / length) * Feather
+
+	cap := u32(len(List.vertices))
+	append(&List.vertices, Vertex{Pos = Pos + Miter * Outer + dir, UV = UV, Color = Faded})
+	append(&List.vertices, Vertex{Pos = Pos + Miter * Half + dir, UV = UV, Color = Faded})
+	append(&List.vertices, Vertex{Pos = Pos - Miter * Half + dir, UV = UV, Color = Faded})
+	append(&List.vertices, Vertex{Pos = Pos - Miter * Outer + dir, UV = UV, Color = Faded})
+
+	a, b := EdgeBase, cap
+	if !Forward do a, b = b, a
+	quad_indices(List, a, a + 1, b + 1, b)
+	quad_indices(List, a + 1, a + 2, b + 2, b + 1)
+	quad_indices(List, a + 2, a + 3, b + 3, b + 2)
 }
 
 // regular_polygon fills `out` with the vertices of a regular polygon of `Sides` sides and

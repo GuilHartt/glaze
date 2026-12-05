@@ -114,6 +114,7 @@ Placement :: struct {
 	parent:  u32,
 	rect:    Rect,
 	content: Vec2,
+	strips:  bit_set[ScrollAxis],
 	frame:   u32,
 }
 
@@ -507,7 +508,7 @@ measure_height :: proc() #no_bounds_check {
 @(private="file")
 arrange :: proc(i: u32, parent: u32) #no_bounds_check {
 	n := &state.nodes[i]
-	state.prev[i] = Placement{id = n.id, parent = parent, rect = n.rect, frame = state.frame}
+	state.prev[i] = Placement{id = n.id, parent = parent, rect = n.rect, strips = n.strips, frame = state.frame}
 	if i + 1 >= n.subtree_end do return
 
 	// The node is rebuilt every frame, so the answer Auto needs has to survive outside it, and
