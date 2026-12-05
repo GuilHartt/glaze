@@ -13,10 +13,10 @@
 <p align="center">
   <a href="#highlights">Highlights</a> ·
   <a href="#gallery">Gallery</a> ·
+  <a href="#custom-widgets--drawing">Custom widgets</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#core-concepts">Core concepts</a> ·
   <a href="#widgets">Widgets</a> ·
-  <a href="#architecture">Architecture</a> ·
   <a href="docs/CHANGELOG.md">Changelog</a>
 </p>
 
@@ -66,6 +66,36 @@ Glaze turns declarative per-frame Odin code into a single batched vertex/index d
     </td>
   </tr>
 </table>
+
+## Custom widgets & drawing
+
+Beyond the built-in widget kit, `ui.Custom` lets any element paint directly into the frame's batched draw list once its layout rect is resolved. Pass a local struct as `User` and the engine copies it into the frame buffer with zero heap allocation, giving custom controls full access to gradients, independent corner radii, arcs, polygons, lines, and text.
+
+<p align="center">
+  <img alt="Custom vector drawing primitives in Glaze" src="docs/images/custom-drawing.png" width="880">
+</p>
+
+```odin
+Gauge :: struct {
+	Value: f32,
+	Color: ui.Color,
+}
+
+draw_gauge :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
+	g := (^Gauge)(User)
+	center := ui.Vec2{Rect.x + Rect.w / 2, Rect.y + Rect.h / 2}
+	radius := min(Rect.w, Rect.h) * 0.42
+	start := f32(-math.PI * 0.5)
+
+	ui.AddCircleStroke(center, radius, ui.Hex(0x23232D), 8)
+	ui.AddArc(center, radius, start, start + math.TAU * g.Value, g.Color, 8)
+}
+
+// Inside your frame:
+ui.Custom(draw_gauge, {Width = ui.Fixed(140), Height = ui.Fixed(140)}, {}, Gauge{0.78, ui.Hex(0x5B8CFF)})
+```
+
+Available draw list primitives include `AddRectFilled`, `AddRectStroke`, `AddRectGradient`, `AddCircleFilled`, `AddCircleStroke`, `AddCircleGradient`, `AddArc`, `AddTriangleFilled`, `AddTriangleStroke`, `AddTriangleGradient`, `AddPolygonFilled`, `AddPolygonStroke`, `AddPolygonGradient`, `AddRegularPolygonFilled`, `AddRegularPolygonStroke`, `AddRegularPolygonGradient`, `AddLine`, `AddImage`, `AddImageGradient`, and `AddText`.
 
 ## Quick start
 
