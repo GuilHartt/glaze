@@ -104,6 +104,8 @@ Theme :: struct {
 	Button:       ButtonStyle,
 	ButtonIcon:   ButtonStyle,
 	Checkbox:     CheckboxStyle,
+	ColorField:   ColorFieldStyle,
+	ColorPicker:  ColorPickerStyle,
 	DropDown:     DropDownStyle,
 	Radio:        RadioStyle,
 	Slider:       SliderStyle,
@@ -111,6 +113,7 @@ Theme :: struct {
 	TabBar:       TabBarStyle,
 	Text:         TextStyle,
 	Separator:    SeparatorStyle,
+	Swatch:       SwatchStyle,
 	Scrollbar:    ui.ScrollbarStyle,
 }
 
@@ -177,6 +180,34 @@ DefaultTheme :: proc() -> Theme {
 	}
 
 	value.Radio = value.Checkbox
+
+	value.ColorPicker = {
+		Thumb         = {255, 255, 255, 255},
+		ThumbEdge     = 2,
+		ThumbSize     = 14,
+		FieldHeight   = 140,
+		BarHeight     = 14,
+		HexHeight     = 26,
+		ChipHeight    = 28,
+		ChannelHeight = 26,
+		ChannelGap    = 4,
+		Cell          = 6,
+		Corners       = ui.Corners(value.Metric[.Radius]),
+		Gap           = 8,
+	}
+
+	value.Swatch = {
+		Corners = ui.Corners(value.Metric[.Radius] / 2),
+		Edge    = ui.Hex(0x000000, 90),
+		Cell    = 6,
+	}
+
+	value.ColorField = {
+		common = default_widget_style(value),
+		Box    = default_box(value),
+		Chip   = 18,
+		Gap    = 10,
+	}
 
 	value.DropDown = {
 		common = default_widget_style(value),
@@ -349,6 +380,12 @@ DefaultTheme :: proc() -> Theme {
 		Placeholder = value.Color[.Disabled],
 	}
 
+	// The channel rows pack four fields into the picker width, so they follow the theme's field with a
+	// smaller pad and size.
+	value.ColorPicker.Channel = value.Text
+	value.ColorPicker.Channel.Pad = ui.Edge(5, 5)
+	value.ColorPicker.Channel.FontSize = 13
+
 	value.Separator = {
 		Color     = value.Color[.BorderColor],
 		Thickness = 1,
@@ -420,6 +457,21 @@ CurrentTextStyle :: proc() -> TextStyle {
 // CurrentSeparatorStyle returns a copy of the theme's separator style, for one call to extend.
 CurrentSeparatorStyle :: proc() -> SeparatorStyle {
 	return theme.Separator
+}
+
+// CurrentColorPickerStyle returns a copy of the theme's color picker style, for one call to extend.
+CurrentColorPickerStyle :: proc() -> ColorPickerStyle {
+	return theme.ColorPicker
+}
+
+// CurrentColorFieldStyle returns a copy of the theme's color field style, for one call to extend.
+CurrentColorFieldStyle :: proc() -> ColorFieldStyle {
+	return theme.ColorField
+}
+
+// CurrentSwatchStyle returns a copy of the theme's swatch style, for one call to extend.
+CurrentSwatchStyle :: proc() -> SwatchStyle {
+	return theme.Swatch
 }
 
 // Every widget runs the same pipeline: widget_box opens and closes the box, widget_state
