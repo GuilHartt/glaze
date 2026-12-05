@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.10.1] - 2026-12-05
+
+### Added
+
+* `TextStyle.Prefix` and `TextStyle.Suffix` colors for `NumberInput`, defaulting to `Color[.Muted]`
+* custom widgets and vector drawing showcase in `README.md` with standardized neutral dark screenshots
+
+### Changed
+
+* `TabBar` draws an outer border matching `Strip.BorderColor`, applies `StripPad.Top` above the tabs, and raises the selected indicator thickness to `2`
+* `Slider.Track` uses `Color[.BorderColor]` (and `Color[.SurfaceHovered]` when disabled) so the unfilled track remains visible on dark surfaces
+
+### Fixed
+
+* open strokes (`AddArc`, `AddLine`, and unclosed `AddPolygonStroke`) now emit 1px antialias caps on both ends, removing stair-stepping on diagonal cuts
+* `ContentRect` reads scroll strips from the last finished layout placement so wrapped `TextEdit` lines no longer collide with a vertical scrollbar
+* `Overlay` scrollbars no longer flash on startup before any scroll occurs
+* `TabBar` selected tab reaches past the strip hairline's antialias fringe so no faint seam appears beneath the active tab
+
 ## [0.10.0] - 2026-12-05
 
 ### Added
