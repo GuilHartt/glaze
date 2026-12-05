@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.10.0] - 2026-12-05
+
+### Added
+
+* popup system: `ShowPopup`, `HidePopup`, `IsPopupVisible`, `Popup`, `OpenPopup`, `PopupFlag` and `PopupFlags`, managing a stack of open popups with `TrapFocus`, `CloseOnOutside`, `CloseOnEscape` and `RestoreFocus`
+* `OpenFloating`, the manual floating container primitive paired with `CloseNode`
+* embedded Lucide icon font (594 glyphs under ISC) merged into Lato via `AddFallbackFont`, with `Icon`, `IconText`, `FontStyle` (`Shift`, `Borrow`), `Glyph` and `GlyphStyle`
+* `ColorField`, `ColorPicker`, `Swatch` and `ColorParts`, with a saturation square, hue and alpha rails, RGBA/HSV/Hex inputs and a result chip
+* `NumberInput` and `NumberConfig`, generic over ordered numeric types with typing, drag scrubbing, bounds, decimals and prefix/suffix
+* `TabBar`, `TabItem`, `TabBarConfig`, `TabClose`, `TabArrows`, `TabEdge` and `TabIndicator`, with scrollable strips, overflow arrows, close buttons and `Ctrl+Tab` cycling
+* `DropDown`, `RadioButton`, `Switch`, `ButtonIcon`, `HSeparator` and `VSeparator`
+* `Overlay` scroll mode, `ScrollbarStyle`, `SetScrollbarStyle`, `CurrentScrollbarStyle` and per-element `SetScrollbar`
+* `FocusStyle`, `SetFocusStyle` and `CurrentFocusStyle`, painting the focus ring outside the focused element
+* `ContentRect`, `ContentSize` and `ContentExtent` for querying a node's laid-out inner area and measured content
+* per-widget configs (`WidgetConfig`, `SliderConfig`, `TextConfig`, `TextInputConfig`, `TextEditConfig`) and `Current*Style` theme accessors for every widget
+* examples for `color`, `dropdown`, `radio`, `slider`, `switch`, `tabbar` and `textinput`, plus README showcase screenshots
+
+### Changed
+
+* `OpenNode` and `CloseNode` replace `Open` and `Close` as the manual container pair
+* `InnerRect` is renamed to `ContentRect`, and `ScrollMode.Never` is renamed to `ScrollMode.Hidden`
+* `WidgetStyle` holds only text, font and pad, while each widget style declares its own `[WidgetState]ui.BoxStyle` (`Default`, `Hovered`, `Pressed`, `Disable`)
+* `Button` takes an optional `Icon`, theme box fields match `BoxStyle` (`BorderColor`, `CornerRadius`), and `SliderStyle.Gap` becomes `Inset`
+* `Tab` walks focus forward, `Shift+Tab` walks back, `Ctrl+Tab` escapes a tab-claiming widget, and a press focuses the nearest focusable ancestor
+* overlay scroll bars reveal on hover, drag or scroll and float inside the box off its border
+* `TextInput` and `TextEdit` share one keyboard handler
+
+### Removed
+
+* `ButtonIconStyle`, replaced by `ButtonStyle`
+* `InnerRect`, replaced by `ContentRect`
+* `ScrollMode.Never`, replaced by `ScrollMode.Hidden`
+
+### Fixed
+
+* independent per-side borders bend around the corner radius instead of cutting across rounded corners
+* dragging a scroll bar thumb no longer registers as a press or click on the content underneath
+* labels wider than their box clip to the box instead of painting over neighbours
+* a held press keeps its cursor shape until released
+* keyboard activation (`Enter` / `Space`) paints the pressed widget state
+* saturation square avoids antialias fringe bleeding along dark bottom edges and rounded corners
+
 ## [0.9.0] - 2026-11-21
 
 ### Added
