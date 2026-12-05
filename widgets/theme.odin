@@ -110,6 +110,7 @@ Theme :: struct {
 	Switch:       SwitchStyle,
 	TabBar:       TabBarStyle,
 	Text:         TextStyle,
+	Separator:    SeparatorStyle,
 	Scrollbar:    ui.ScrollbarStyle,
 }
 
@@ -348,6 +349,11 @@ DefaultTheme :: proc() -> Theme {
 		Placeholder = value.Color[.Disabled],
 	}
 
+	value.Separator = {
+		Color     = value.Color[.BorderColor],
+		Thickness = 1,
+	}
+
 	value.Scrollbar = ui.CurrentScrollbarStyle()
 	return value
 }
@@ -409,6 +415,11 @@ CurrentTabBarStyle :: proc() -> TabBarStyle {
 // CurrentTextStyle returns a copy of the theme's text style, for one call to extend.
 CurrentTextStyle :: proc() -> TextStyle {
 	return theme.Text
+}
+
+// CurrentSeparatorStyle returns a copy of the theme's separator style, for one call to extend.
+CurrentSeparatorStyle :: proc() -> SeparatorStyle {
+	return theme.Separator
 }
 
 // Every widget runs the same pipeline: widget_box opens and closes the box, widget_state
