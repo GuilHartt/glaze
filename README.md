@@ -14,6 +14,7 @@
   <a href="#highlights">Highlights</a> ·
   <a href="#gallery">Gallery</a> ·
   <a href="#custom-widgets--drawing">Custom widgets</a> ·
+  <a href="#plotting">Plotting</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#core-concepts">Core concepts</a> ·
   <a href="#widgets">Widgets</a> ·
@@ -26,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img alt="Glaze UI material inspector showcase" src="docs/images/showcase.png" width="880">
+  <img alt="Glaze UI desktop app showcase" src="docs/images/showcase.png" width="880">
 </p>
 
 ---
@@ -38,6 +39,8 @@ Glaze turns declarative per-frame Odin code into a single batched vertex/index d
 - **CSS-style Flexbox layout.** Four-pass sizing (`Fit`, `Fixed`, `Grow`, `Fill`) with bounds, scrolling, floating panels, and focus-trapped popups.
 - **Automatic element IDs.** Derived from the call tree with no string keys at call sites; use `PushId` only inside loops.
 - **Ready-to-use widgets and theming.** Includes buttons, sliders, numeric scrubbers, dropdowns, tab bars, text editors, and color pickers, all customizable at runtime via `Theme`.
+- **Interactive plotting.** Standalone `plot/` package built on `ui/` with Cartesian charts (`Line`, `Shaded`, `Scatter`, `Bars`, `HLine`, `VLine`), `Pie` / donut charts, and N-axis `Radar` charts.
+- **Immediate-mode animations.** Built-in `Animate` (tweens), `Smooth` (exponential damp), `Spring`, and paint-only `SetTransform`, backed by `Storage` with automatic cleanup and global `ReduceMotion`.
 - **Embedded font and icons.** Ships with Lato Regular and 594 Lucide icons merged into a single atlas, ready to render with zero asset setup.
 - **Batched vector renderer.** Emits a single vertex and index buffer per frame with per-corner radii, gradients, antialiasing, and custom draw callbacks.
 - **One-file backends.** The core engine has no platform dependencies. Implement `Setup`, `Update`, and `Render` to target any renderer, with Raylib included.
@@ -96,6 +99,35 @@ ui.Custom(draw_gauge, {Width = ui.Fixed(140), Height = ui.Fixed(140)}, {}, Gauge
 ```
 
 Available draw list primitives include `AddRectFilled`, `AddRectStroke`, `AddRectGradient`, `AddCircleFilled`, `AddCircleStroke`, `AddCircleGradient`, `AddArc`, `AddTriangleFilled`, `AddTriangleStroke`, `AddTriangleGradient`, `AddPolygonFilled`, `AddPolygonStroke`, `AddPolygonGradient`, `AddRegularPolygonFilled`, `AddRegularPolygonStroke`, `AddRegularPolygonGradient`, `AddLine`, `AddImage`, `AddImageGradient`, and `AddText`.
+
+## Plotting
+
+The `plot/` package is built strictly on top of `ui/` with no dependency on `widgets/`. It supports interactive Cartesian plots (`Line`, `Shaded`, `Scatter`, `Bars`, `HLine`, `VLine`), `Pie` / donut charts, and N-axis `Radar` charts, all accepting any numeric Odin slice. Cartesian plots include left-drag pan, cursor-anchored wheel zoom, right-drag box-zoom, double-click auto-fit, clickable legends, and rolling live windows.
+
+<p align="center">
+  <img alt="Glaze plotting package: Cartesian, Bars, Pie, and Radar charts" src="docs/images/plot.png" width="880">
+</p>
+
+```odin
+if plot.Plot("Frame time", {X = {Label = "Seconds"}, Y = {Label = "ms"}}) {
+	plot.Shaded("Frame", frame_ms[:])
+	plot.Line("Frame", frame_ms[:])
+	plot.HLine("60 FPS", 16.67)
+}
+
+plot.Pie("Memory usage", slices[:], {Donut = 0.56})
+
+if plot.Radar("Attributes", axes[:], {Max = 100}) {
+	plot.Polygon("Knight", knight[:])
+	plot.Polygon("Mage", mage[:])
+}
+```
+
+Run the interactive plot demo with live frame-time profiling:
+
+```sh
+odin run examples/plot
+```
 
 ## Quick start
 
@@ -186,6 +218,16 @@ widgets.SetTheme(theme)
 ui.Glyph(.Sparkles, Style = {Color = theme.Color[.Accent], Size = 18})
 ```
 
+### Animations & transforms
+
+`ui.Animate` (timed tweens), `ui.Smooth` (exponential damp), and `ui.Spring` (damped harmonic spring) store state per element and call site in `ui.Storage`, snapping on the first frame unless `From` is given and cleaning up automatically when an element disappears. `ui.SetTransform` applies paint-only `Offset`, `Scale`, and `Opacity` to any element and its subtree without affecting layout or hit testing. Call `widgets.SetReduceMotion(true)` (or `ui.SetReduceMotion(true)`) to disable all animations globally.
+
+```odin
+t := ui.Spring(f32(1) if open else 0)
+scale := 0.92 + 0.08 * t
+ui.SetTransform(panel, Offset = {0, (1 - t) * -10}, Scale = {scale, scale}, Opacity = t)
+```
+
 ### Backends
 
 A backend is a single file with three entry points (`Setup`, `Update`, `Render`) and owns neither the window nor the loop. Everything enters the engine via `ui.Add*` (pointer, keyboard, typed UTF-8 text, wheel, DPI scale, delta time) and renders out via `ui.DrawData()` and `ui.Cursor()`. Use `ui.SetUiScale` to zoom the entire interface independently of platform DPI.
@@ -204,8 +246,9 @@ A backend is a single file with three entry points (`Setup`, `Update`, `Render`)
 ## Architecture
 
 ```text
-ui/        Core engine: layout, interaction, focus, popups, scrolling, text, icons, draw list
+ui/        Core engine: layout, interaction, focus, popups, scrolling, animations, text, icons, draw list
 widgets/   Themeable widget kit built strictly on top of ui/
+plot/      Interactive Cartesian, Pie/Donut, and Radar charts built strictly on top of ui/
 backends/  Platform adapters (Raylib included: Setup, Update, Render)
 examples/  Standalone runnable demos
 docs/      Changelog and visual assets
