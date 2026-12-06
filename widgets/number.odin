@@ -47,10 +47,12 @@ number_input :: proc(
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Align = .Center}, Config.Disabled, Focusable = focusable, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled, Activated = false)
-		ui.SetStyle(element, style.Box[state])
-
 		field := ui.Storage(element, number_state, destroy_number_state)
 		focused := !Config.Disabled && ui.Focused(element)
+
+		box_target := style.Box[state]
+		if focused do box_target.BorderColor = ui.Blend(box_target.BorderColor, theme.Color[.Focus], 0.55)
+		ui.SetStyle(element, ui.Animate(box_target, ANIM_FAST, Element = element))
 
 		LABEL_GAP :: 4
 		prefix_color := style.Prefix if (!Config.Disabled && style.Prefix.a > 0) else style.Text[state]
@@ -182,10 +184,11 @@ number_input :: proc(
 				Anchor      = field.Edit.Anchor if field.Editing else field.Edit.Caret,
 				Font        = style.Font,
 				Size        = style.FontSize,
-				Color       = style.Text[state],
+				Color       = ui.Animate(style.Text[state], ANIM_FAST, Element = element),
 				CaretColor  = style.Caret,
 				SelectColor = style.Selection,
-				CaretOn     = field.Editing && focused && field.Edit.Blink < 0.5,
+				CaretAlpha  = caret_alpha(field.Edit.Blink) if (field.Editing && focused) else 0,
+				Focused     = field.Editing && focused,
 			})
 		}
 

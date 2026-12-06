@@ -19,11 +19,13 @@ TextInput :: proc(
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Scroll = {Horizontal = .Hidden}}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled, Activated = false)
-		ui.SetStyle(element, style.Box[state])
-		widget_cursor(element, Config.Disabled, .IBeam)
-
 		edit := ui.Storage(element, text_state, destroy_text_state)
 		focused := !Config.Disabled && ui.Focused(element)
+
+		box_target := style.Box[state]
+		if focused do box_target.BorderColor = ui.Blend(box_target.BorderColor, theme.Color[.Focus], 0.55)
+		ui.SetStyle(element, ui.Animate(box_target, ANIM_FAST, Element = element))
+		widget_cursor(element, Config.Disabled, .IBeam)
 
 		if Config.MaxChars > 0 && utf8.rune_count(Text^[:]) > Config.MaxChars {
 			resize(Text, len(rune_prefix(string(Text^[:]), Config.MaxChars)))
@@ -93,12 +95,13 @@ TextInput :: proc(
 			Anchor           = display_at(Text^[:], edit.Anchor, mask_size),
 			Font             = style.Font,
 			Size             = style.FontSize,
-			Color            = style.Text[state],
+			Color            = ui.Animate(style.Text[state], ANIM_FAST, Element = element),
 			CaretColor       = style.Caret,
 			SelectColor      = style.Selection,
 			Placeholder      = Config.Placeholder,
 			PlaceholderColor = style.Placeholder,
-			CaretOn          = focused && edit.Blink < 0.5,
+			CaretAlpha       = caret_alpha(edit.Blink) if focused else 0,
+			Focused          = focused,
 		}
 
 		ui.Custom(draw_text_input, {Width = ui.Fixed(content_width(block.x, view.w)), Height = ui.Fill(), Hit = .Ignore}, {}, visual)
@@ -121,7 +124,8 @@ TextInputVisual :: struct {
 	SelectColor:      ui.Color,
 	Placeholder:      string,
 	PlaceholderColor: ui.Color,
-	CaretOn:          bool,
+	CaretAlpha:       f32,
+	Focused:          bool,
 }
 
 // text_lines breaks `Text` at its newlines, measuring each line with `Font` at `Size`.
@@ -172,10 +176,12 @@ draw_text_input :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 	}
 	ui.AddText({Rect.x, top}, run, tint, visual.Font, visual.Size)
 
-	if visual.CaretOn {
+	if visual.Focused && visual.CaretAlpha > 0.01 {
 		caret := Rect.x + ui.MeasureText(visual.Text[:clamp(visual.Caret, 0, len(visual.Text))], visual.Font, visual.Size).x
+		col := visual.CaretColor
+		col.a = u8(f32(col.a) * clamp(visual.CaretAlpha, 0, 1) + 0.5)
 		ui.PushAntialias(false)
-		ui.AddRectFilled({caret, top, 1, height}, visual.CaretColor)
+		ui.AddRectFilled({caret, top, 1, height}, col)
 		ui.PopAntialias()
 	}
 }

@@ -119,19 +119,18 @@ TabBar :: proc(
 	// The strip is one row: the paging control, then the tabs in their own scrolling row. `StripPad`
 	// keeps the tabs off the left, right and top edges, while the tabs row reaches past the strip's
 	// bottom hairline and its antialias fringe so the selected tab merges seamlessly into the page.
+	bar := ui.Storage(page_node, TabBarState)
+
 	reach := style.TabHeight + style.Strip.BorderWidth.Bottom + 1
 	strip_pad := ui.Edges{Left = style.StripPad.Left, Right = style.StripPad.Right, Top = style.StripPad.Top}
 	strip_height := style.TabHeight + style.StripPad.Top + style.Strip.BorderWidth.Bottom
 	if ui.Row({Width = ui.Fill(), Height = ui.Fixed(strip_height), Pad = strip_pad, Align = .Start}, style.Strip) {
-		// The control comes before the row, so it reads where the row ended up last frame.
-		row := ui.Storage(ui.LastId(), ui.ElementId)
-
-		if Config.Arrows == .Always || (Config.Arrows == .Auto && row^ != 0 && ui.ContentExtent(row^).x > 0) {
+		if Config.Arrows == .Always || (Config.Arrows == .Auto && bar.Row != 0 && ui.ContentExtent(bar.Row).x > 0) {
 			tab_arrows(Current, len(Items), style, Config.Disabled)
 		}
 
 		if ui.Row({Width = ui.Fill(), Height = ui.Fixed(reach), Gap = style.TabGap, Align = .Start, Scroll = {Horizontal = .Overlay}}) {
-			row^ = ui.LastId()
+			bar.Row = ui.LastId()
 
 			// Only a selection the bar moved is scrolled into view, so a strip the caller or the pointer moved stays.
 			moved := Current^ != before
@@ -147,8 +146,21 @@ TabBar :: proc(
 		}
 	}
 
+	if !bar.Init {
+		bar.Init = true
+		bar.PrevIndex = Current^
+		bar.SlideDir = 0
+	} else if Current^ != bar.PrevIndex {
+		bar.SlideDir = 1 if Current^ > bar.PrevIndex else -1
+		bar.PrevIndex = Current^
+	}
+
 	// The block the caller writes lands here, padded off the strip and the page's edges.
-	ui.OpenNode({Width = ui.Fill(), Height = ui.Fill(), Pad = style.PagePad}, {}, .Column, loc)
+	content_node := ui.OpenNode({Width = ui.Fill(), Height = ui.Fill(), Pad = style.PagePad}, {}, .Column, loc)
+	page_t := ui.Animate(f32(1), 0.20, .OutCubic, From = f32(0), Element = content_node, Seed = u32(Current^ + 1))
+	if bar.SlideDir != 0 && page_t < 0.9999 {
+		ui.SetTransform(content_node, Offset = {bar.SlideDir * (1 - page_t) * 14, 0}, Opacity = 0.25 + 0.75 * page_t)
+	}
 
 	return closed, true
 }
@@ -177,6 +189,15 @@ tab_arrows :: proc(Current: ^int, Count: int, Style: ^TabBarStyle, Disabled: boo
 	}
 }
 
+// TabBarState keeps the strip row and previous tab index for directional page transitions.
+@(private="file")
+TabBarState :: struct {
+	Row:       ui.ElementId,
+	PrevIndex: int,
+	SlideDir:  f32,
+	Init:      bool,
+}
+
 // tab draws one tab and reports whether the pointer picked it and whether its button was clicked. `Reveal`
 // marks the tab the selection just moved to, which the engine scrolls into view.
 @(private="file")
@@ -194,8 +215,10 @@ tab :: proc(Item: TabItem, Selected, Reveal: bool, Style: ^TabBarStyle, Disabled
 		// The selected tab carries the page tone, so it merges with the page it opens, and the hairline the
 		// strip paints across its bottom is hidden under it. The indicator rides the border of the box, so it
 		// is painted with the tab, under its content, and follows the corners.
-		panel := Style.Selected[state] if Selected else Style.Tab[state]
-		if Selected do panel = tab_indicator_box(panel, Style.Indicator, state)
+		target_panel := Style.Selected[state] if Selected else Style.Tab[state]
+		if Selected do target_panel = tab_indicator_box(target_panel, Style.Indicator, state)
+		panel := ui.Animate(target_panel, 0.20, Element = box)
+		panel.BorderWidth = target_panel.BorderWidth
 		ui.SetStyle(box, panel)
 
 		// The icon and the label answer nothing: the whole tab does. They sit in their own ignored row so
@@ -203,11 +226,11 @@ tab :: proc(Item: TabItem, Selected, Reveal: bool, Style: ^TabBarStyle, Disabled
 		// and so keeps the press.
 		if Item.Icon != .Unknown {
 			if ui.Row({Height = ui.Fit(), Gap = Style.IconGap, Align = .Center, Hit = .Ignore}) {
-				ui.Glyph(Item.Icon, {Hit = .Ignore}, {Color = Style.Icon[state], Size = Style.FontSize})
-				tab_label(Item, Selected, Style, state)
+				ui.Glyph(Item.Icon, {Hit = .Ignore}, {Color = ui.Animate(Style.Icon[state], ANIM_FAST, Element = box), Size = Style.FontSize})
+				tab_label(box, Item, Selected, Style, state)
 			}
 		} else {
-			tab_label(Item, Selected, Style, state)
+			tab_label(box, Item, Selected, Style, state)
 		}
 
 		// The button answers before the tab, so a click on it closes instead of selecting.
@@ -219,9 +242,9 @@ tab :: proc(Item: TabItem, Selected, Reveal: bool, Style: ^TabBarStyle, Disabled
 
 // tab_label draws the text of a tab in the tone its selection and state pick.
 @(private="file")
-tab_label :: proc(Item: TabItem, Selected: bool, Style: ^TabBarStyle, State: WidgetState) {
+tab_label :: proc(Box: ui.ElementId, Item: TabItem, Selected: bool, Style: ^TabBarStyle, State: WidgetState) {
 	text_color := Style.SelectedText[State] if Selected else Style.TabText[State]
-	ui.Label(Item.Text, {Hit = .Ignore}, {Color = text_color, Size = Style.FontSize, Font = Style.Font})
+	ui.Label(Item.Text, {Hit = .Ignore}, {Color = ui.Animate(text_color, ANIM_FAST, Element = Box), Size = Style.FontSize, Font = Style.Font})
 }
 
 // tab_indicator_box adds the indicator to the box of the selected tab as a border on its side. The engine
@@ -244,10 +267,12 @@ tab_indicator_box :: proc(Panel: ui.BoxStyle, Indicator: TabIndicator, State: Wi
 @(private="file")
 tab_close :: proc(Style: ^TabBarStyle, Disabled: bool, Shown: bool) -> bool {
 	box := ui.ElementConfig{Width = ui.Fixed(Style.CloseSize), Height = ui.Fixed(Style.CloseSize), Hit = .Stop if Shown else .Ignore}
-	element := ui.Glyph(.X, box, {Size = Style.CloseSize * 0.8 if Shown else 0, TextAlign = .Center, VerticalAlign = .Center})
-	if !Shown do return false
+	element := ui.Glyph(.X, box, {Size = Style.CloseSize * 0.8, TextAlign = .Center, VerticalAlign = .Center})
 
 	state := widget_state(element, Disabled)
-	ui.SetTextStyle(element, {Color = Style.Close[state], Size = Style.CloseSize * 0.8, TextAlign = .Center, VerticalAlign = .Center})
-	return !Disabled && ui.Clicked(element)
+	col := ui.Animate(Style.Close[state], ANIM_FAST, Element = element)
+	alpha := ui.Animate(f32(1) if Shown else f32(0), 0.14, Element = element)
+	col.a = u8(f32(col.a) * clamp(alpha, 0, 1) + 0.5)
+	ui.SetTextStyle(element, {Color = col, Size = Style.CloseSize * 0.8, TextAlign = .Center, VerticalAlign = .Center})
+	return Shown && !Disabled && ui.Clicked(element)
 }

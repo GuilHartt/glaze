@@ -29,8 +29,9 @@ RadioButton :: proc(
 		changed := !Config.Disabled && ui.Activated(element)
 		if changed do Selected^ = Value
 
-		dot := RadioDot{Color = style.Check[state], Checked = Selected^ == Value}
-		circle := style.Box[state]
+		scale := ui.Spring(f32(1) if Selected^ == Value else f32(0), Stiffness = 460, Damping = 30, Element = element)
+		dot := RadioDot{Color = ui.Animate(style.Check[state], ANIM_FAST, Element = element), Scale = scale}
+		circle := ui.Animate(style.Box[state], ANIM_FAST, Element = element)
 		circle.CornerRadius = ui.Corners(style.Metric / 2)
 		ui.Custom(
 			draw_radio,
@@ -38,7 +39,7 @@ RadioButton :: proc(
 			Style  = circle,
 			User   = dot,
 		)
-		ui.Label(Text, {Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})
+		ui.Label(Text, {Hit = .Ignore}, {Color = ui.Animate(style.Text[state], ANIM_FAST, Element = element), Size = style.FontSize, Font = style.Font})
 
 		return changed
 	}
@@ -48,16 +49,21 @@ RadioButton :: proc(
 // RadioDot is what the radio callback paints, resolved where the button was declared.
 @(private="file")
 RadioDot :: struct {
-	Color:   ui.Color,
-	Checked: bool,
+	Color: ui.Color,
+	Scale: f32,
 }
 
 // draw_radio paints the dot inside the circle the node already filled and outlined.
 @(private="file")
 draw_radio :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 	dot := (^RadioDot)(User)
-	if !dot.Checked do return
+	scale := clamp(dot.Scale, 0, 1.25)
+	if scale <= 0.01 do return
 
+	color := dot.Color
+	if scale < 0.3 {
+		color.a = u8(f32(color.a) * (scale / 0.3) + 0.5)
+	}
 	center := ui.Vec2{Rect.x + Rect.w * 0.5, Rect.y + Rect.h * 0.5}
-	ui.AddCircleFilled(center, Rect.w * 0.28, dot.Color)
+	ui.AddCircleFilled(center, Rect.w * 0.28 * scale, color)
 }

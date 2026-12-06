@@ -83,13 +83,15 @@ ColorField :: proc(
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Gap = style.Gap, Align = .Center}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled)
-		ui.SetStyle(element, style.Box[state])
+		ui.SetStyle(element, ui.Animate(style.Box[state], ANIM_FAST, Element = element))
+		scale := ui.Spring(f32(0.985) if state == .Pressed else f32(1), Stiffness = 520, Damping = 30, Element = element)
+		ui.SetTransform(element, Scale = {scale, scale})
 		widget_cursor(element, Config.Disabled)
 
 		field := color_state_of(element, Value^)
 		write_hex(field.Label[:], Value^)
 		Swatch(Value^, {Width = ui.Fixed(style.Chip), Height = ui.Fixed(style.Chip), Hit = .Ignore})
-		ui.Label(string(field.Label[:]), {Width = ui.Fill(), Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})
+		ui.Label(string(field.Label[:]), {Width = ui.Fill(), Hit = .Ignore}, {Color = ui.Animate(style.Text[state], ANIM_FAST, Element = element), Size = style.FontSize, Font = style.Font})
 
 		if Config.Disabled {
 			if ui.IsPopupVisible(element) do ui.HidePopup(element)

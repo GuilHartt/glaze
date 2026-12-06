@@ -558,5 +558,19 @@ default_box :: proc(Source: Theme) -> [WidgetState]ui.BoxStyle {
 	return box
 }
 
+// SetReduceMotion toggles reduced motion for widgets and the underlying UI animation system.
+// When enabled, animated transitions snap directly to their target state.
+SetReduceMotion :: proc(Enabled: bool) {
+	ui.SetReduceMotion(Enabled)
+}
+
+// ReduceMotion reports whether reduced motion is enabled.
+ReduceMotion :: proc() -> bool {
+	return ui.ReduceMotion()
+}
+
+@(private) ANIM_FAST :: f32(0.15)
+@(private) ANIM_BASE :: f32(0.18)
+
 @(private)
 theme: Theme = DefaultTheme()

@@ -32,11 +32,13 @@ TextEdit :: proc(
 	}, Config.Disabled, .Column, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled, Activated = false)
-		ui.SetStyle(element, style.Box[state])
-		widget_cursor(element, Config.Disabled, .IBeam)
-
 		edit := ui.Storage(element, text_state, destroy_text_state)
 		focused := !Config.Disabled && ui.Focused(element)
+
+		box_target := style.Box[state]
+		if focused do box_target.BorderColor = ui.Blend(box_target.BorderColor, theme.Color[.Focus], 0.55)
+		ui.SetStyle(element, ui.Animate(box_target, ANIM_FAST, Element = element))
+		widget_cursor(element, Config.Disabled, .IBeam)
 		if focused do ui.ClaimTab(element)
 
 		if Config.MaxChars > 0 && utf8.rune_count(Text^[:]) > Config.MaxChars {
@@ -113,12 +115,13 @@ TextEdit :: proc(
 			View             = view,
 			Font             = style.Font,
 			Size             = style.FontSize,
-			Color            = style.Text[state],
+			Color            = ui.Animate(style.Text[state], ANIM_FAST, Element = element),
 			CaretColor       = style.Caret,
 			SelectColor      = style.Selection,
 			Placeholder      = Config.Placeholder,
 			PlaceholderColor = style.Placeholder,
-			CaretOn          = focused && edit.Blink < 0.5,
+			CaretAlpha       = caret_alpha(edit.Blink) if focused else 0,
+			Focused          = focused,
 		}
 
 		ui.Custom(draw_text_edit, {Width = ui.Fixed(content_width(block.x, view.w)), Height = ui.Fixed(block.y), Hit = .Ignore}, {}, visual)
@@ -143,7 +146,8 @@ TextEditVisual :: struct {
 	SelectColor:      ui.Color,
 	Placeholder:      string,
 	PlaceholderColor: ui.Color,
-	CaretOn:          bool,
+	CaretAlpha:       f32,
+	Focused:          bool,
 }
 
 // text_edit_lines returns the lines `Text` wraps into at `Width` in `Mode`, rebuilding the cache in
@@ -226,10 +230,12 @@ draw_text_edit :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 		}
 	}
 
-	if visual.CaretOn {
+	if visual.Focused && visual.CaretAlpha > 0.01 {
 		caret := caret_point(visual.Text, visual.Lines, visual.Caret, visual.Font, visual.Size, lh)
+		col := visual.CaretColor
+		col.a = u8(f32(col.a) * clamp(visual.CaretAlpha, 0, 1) + 0.5)
 		ui.PushAntialias(false)
-		ui.AddRectFilled({Rect.x + caret.x, Rect.y + caret.y, 1, lh}, visual.CaretColor)
+		ui.AddRectFilled({Rect.x + caret.x, Rect.y + caret.y, 1, lh}, col)
 		ui.PopAntialias()
 	}
 }

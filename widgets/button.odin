@@ -29,10 +29,12 @@ Button :: proc(
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Gap = style.Gap, Justify = .Center, Align = .Center}, Config.Disabled, Focusable = focusable, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled)
-		ui.SetStyle(element, style.Box[state])
+		ui.SetStyle(element, ui.Animate(style.Box[state], ANIM_FAST, Element = element))
+		scale := ui.Spring(f32(0.96) if state == .Pressed else f32(1), Stiffness = 520, Damping = 30, Element = element)
+		ui.SetTransform(element, Scale = {scale, scale})
 		widget_cursor(element, Config.Disabled)
 
-		tint := style.Text[state]
+		tint := ui.Animate(style.Text[state], ANIM_FAST, Element = element)
 		if Icon != .Unknown do ui.Glyph(Icon, {Hit = .Ignore}, {Color = tint, Size = style.FontSize})
 		ui.Label(Text, {Hit = .Ignore}, {Color = tint, Size = style.FontSize, Font = style.Font})
 
@@ -58,11 +60,13 @@ ButtonIcon :: proc(
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Justify = .Center, Align = .Center}, Config.Disabled, Focusable = focusable, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled)
-		ui.SetStyle(element, style.Box[state])
+		ui.SetStyle(element, ui.Animate(style.Box[state], ANIM_FAST, Element = element))
+		scale := ui.Spring(f32(0.92) if state == .Pressed else f32(1), Stiffness = 520, Damping = 30, Element = element)
+		ui.SetTransform(element, Scale = {scale, scale})
 		widget_cursor(element, Config.Disabled)
 
 		ui.Glyph(Value, {Hit = .Ignore}, {
-			Color         = style.Text[state],
+			Color         = ui.Animate(style.Text[state], ANIM_FAST, Element = element),
 			Size          = style.FontSize,
 			TextAlign     = .Center,
 			VerticalAlign = .Center,

@@ -36,7 +36,9 @@ DropDown :: proc(
 	if widget_box({Width = width, Height = height, Pad = style.Pad, Gap = style.TextGap, Justify = .SpaceBetween, Align = .Center}, Config.Disabled, loc = loc) {
 		element := ui.LastId()
 		state := widget_state(element, Config.Disabled)
-		ui.SetStyle(element, style.Box[state])
+		ui.SetStyle(element, ui.Animate(style.Box[state], ANIM_FAST, Element = element))
+		scale := ui.Spring(f32(0.98) if state == .Pressed else f32(1), Stiffness = 520, Damping = 30, Element = element)
+		ui.SetTransform(element, Scale = {scale, scale})
 		widget_cursor(element, Config.Disabled)
 
 		// A click toggles the list, and a key opens the box that has the focus. Neither goes through
@@ -53,8 +55,10 @@ DropDown :: proc(
 			}
 		}
 
-		ui.Label(Items[Selected^], {Width = ui.Fill(), Hit = .Ignore}, {Color = style.Text[state], Size = style.FontSize, Font = style.Font})
-		ui.Glyph(.ChevronDown, {Width = ui.Fixed(16), Height = ui.Fixed(16), Hit = .Pass}, {Color = style.Chevron[state], Size = 16})
+		ui.Label(Items[Selected^], {Width = ui.Fill(), Hit = .Ignore}, {Color = ui.Animate(style.Text[state], ANIM_FAST, Element = element), Size = style.FontSize, Font = style.Font})
+		chev := ui.Glyph(.ChevronDown, {Width = ui.Fixed(16), Height = ui.Fixed(16), Hit = .Pass}, {Color = ui.Animate(style.Chevron[state], ANIM_FAST, Element = element), Size = 16})
+		chev_y := ui.Spring(f32(2) if drop.Open else f32(0), Stiffness = 460, Damping = 28, Element = element)
+		ui.SetTransform(chev, Offset = {0, chev_y})
 
 		if drop.Open && !Config.Disabled {
 			changed = drop_list(element, drop, Selected, Items, style, !opened && ui.Focused(element))
@@ -81,6 +85,14 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 	rect := ui.ElementRect(Element)
 	panel := Style.Box[.Default]
 	if ui.Floating(Element, {0, rect.h + Style.PanelGap}, {}, {Width = ui.Fixed(rect.w), Pad = Style.PanelPad, Hit = .Pass}, panel) {
+		panel_id := ui.LastId()
+		pop := ui.Spring(f32(1), Stiffness = 400, Damping = 26, From = f32(0), Element = panel_id)
+		alpha := ui.Animate(f32(1), 0.15, .OutQuad, From = f32(0), Element = panel_id)
+		if abs(1 - pop) > 1e-4 || alpha < 0.9999 {
+			s := 0.90 + 0.10 * pop
+			ui.SetTransform(panel_id, Offset = {0, (1 - pop) * -10}, Scale = {s, s}, Origin = {0.5, 0}, Opacity = alpha)
+		}
+
 		for item, i in Items {
 			ui.PushId(u32(i + 1))
 			if ui.Row({Width = ui.Fill(), Pad = Style.Pad, Hit = .Stop}) {
@@ -88,8 +100,10 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 				state := widget_state(row, false)
 				if ui.Hovered(row) do Drop.Highlight = i
 				if Drop.Highlight == i && state == .Default do state = .Hovered
-				ui.SetStyle(row, {Background = Style.Item[state], CornerRadius = Style.Box[.Default].CornerRadius})
-				ui.Label(item, {Width = ui.Fill(), Hit = .Ignore}, {Color = Style.Text[.Default], Size = Style.FontSize, Font = Style.Font})
+				ui.SetStyle(row, {Background = ui.Animate(Style.Item[state], ANIM_FAST, Element = row), CornerRadius = Style.Box[.Default].CornerRadius})
+				lbl := ui.Label(item, {Width = ui.Fill(), Hit = .Ignore}, {Color = Style.Text[.Default], Size = Style.FontSize, Font = Style.Font})
+				dx := ui.Smooth(f32(4) if state == .Hovered || state == .Pressed else f32(0), Speed = 22, Element = row)
+				ui.SetTransform(lbl, Offset = {dx, 0})
 
 				if ui.Activated(row) {
 					Selected^ = i

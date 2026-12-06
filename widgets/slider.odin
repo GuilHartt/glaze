@@ -121,11 +121,36 @@ slider :: proc(
 		changed := value != f64(Value^)
 		if changed do Value^ = T(value)
 
+		target_t := f32(clamp((value - low) / (high - low), 0, 1)) if high > low else 0
+		anim_t := ui.Smooth(target_t, Speed = 32, Element = element)
+
+		knob_target: f32 = 1.0
+		halo_target: f32 = 0.0
+		track_scale_target: f32 = 1.0
+		if state == .Pressed {
+			knob_target = 1.26
+			halo_target = 1.0
+			track_scale_target = 1.25
+		} else if state == .Hovered {
+			knob_target = 1.16
+			halo_target = 0.5
+			track_scale_target = 1.15
+		}
+		knob_scale := ui.Spring(knob_target, Stiffness = 440, Damping = 26, Element = element)
+		halo := ui.Animate(halo_target, ANIM_BASE, .OutCubic, Element = element)
+		track_scale := ui.Animate(track_scale_target, ANIM_FAST, .OutCubic, Element = element)
+
 		visual := SliderVisual{
-			Track = Style.Track[state], Fill = Style.Fill[state], Knob = Style.Knob[state],
-			Inset = Style.Inset, TrackHeight = Style.TrackHeight, KnobRadius = Style.KnobRadius,
-			T    = f32(clamp((value - low) / (high - low), 0, 1)) if high > low else 0,
-			Axis = Axis,
+			Track       = ui.Animate(Style.Track[state], ANIM_FAST, Element = element),
+			Fill        = ui.Animate(Style.Fill[state], ANIM_FAST, Element = element),
+			Knob        = ui.Animate(Style.Knob[state], ANIM_FAST, Element = element),
+			Inset       = Style.Inset,
+			TrackHeight = Style.TrackHeight * track_scale,
+			KnobRadius  = Style.KnobRadius * clamp(knob_scale, 0.5, 1.4),
+			HaloRadius  = Style.KnobRadius * (1.2 + 0.55 * clamp(halo, 0, 1)),
+			HaloAlpha   = clamp(halo, 0, 1),
+			T           = clamp(anim_t, 0, 1),
+			Axis        = Axis,
 		}
 
 		ui.Custom(draw_slider, {Width = ui.Fill(1), Height = ui.Fill(1), Hit = .Ignore}, {}, visual)
@@ -138,13 +163,14 @@ slider :: proc(
 // the knob sits, and the axis. It is copied into the frame, so it may be a local.
 @(private="file")
 SliderVisual :: struct {
-	Track, Fill, Knob:             ui.Color,
+	Track, Fill, Knob:              ui.Color,
 	Inset, TrackHeight, KnobRadius: f32,
+	HaloRadius, HaloAlpha:          f32,
 	T:                              f32,
 	Axis:                           SliderAxis,
 }
 
-// draw_slider paints the track, the filled part and the knob along the axis the slider runs.
+// draw_slider paints the track, the filled part, the hover/press halo and the knob along the axis.
 @(private="file")
 draw_slider :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 	visual := (^SliderVisual)(User)
@@ -154,22 +180,34 @@ draw_slider :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 		thickness := min(visual.TrackHeight, Rect.h)
 		middle := Rect.y + Rect.h / 2
 		track := ui.Rect{Rect.x + inset, middle - thickness / 2, max(Rect.w - inset * 2, 0), thickness}
+		knob_pos := ui.Vec2{track.x + track.w * visual.T, middle}
 
 		ui.AddRectFilled(track, visual.Track, ui.Corners(thickness / 2))
 		if visual.T > 0 {
 			ui.AddRectFilled({track.x, track.y, track.w * visual.T, track.h}, visual.Fill, ui.Corners(thickness / 2))
 		}
-		ui.AddCircleFilled({track.x + track.w * visual.T, middle}, visual.KnobRadius, visual.Knob)
+		if visual.HaloAlpha > 0.01 {
+			halo := visual.Fill
+			halo.a = u8(clamp(visual.HaloAlpha * 64 + 0.5, 0, 255))
+			ui.AddCircleFilled(knob_pos, min(visual.HaloRadius, Rect.h * 0.5), halo)
+		}
+		ui.AddCircleFilled(knob_pos, visual.KnobRadius, visual.Knob)
 	} else {
 		thickness := min(visual.TrackHeight, Rect.w)
 		middle := Rect.x + Rect.w / 2
 		track := ui.Rect{middle - thickness / 2, Rect.y + inset, thickness, max(Rect.h - inset * 2, 0)}
 		knob := track.y + track.h * (1 - visual.T)
+		knob_pos := ui.Vec2{middle, knob}
 
 		ui.AddRectFilled(track, visual.Track, ui.Corners(thickness / 2))
 		if visual.T > 0 {
 			ui.AddRectFilled({track.x, knob, track.w, track.h * visual.T}, visual.Fill, ui.Corners(thickness / 2))
 		}
-		ui.AddCircleFilled({middle, knob}, visual.KnobRadius, visual.Knob)
+		if visual.HaloAlpha > 0.01 {
+			halo := visual.Fill
+			halo.a = u8(clamp(visual.HaloAlpha * 64 + 0.5, 0, 255))
+			ui.AddCircleFilled(knob_pos, min(visual.HaloRadius, Rect.w * 0.5), halo)
+		}
+		ui.AddCircleFilled(knob_pos, visual.KnobRadius, visual.Knob)
 	}
 }

@@ -40,6 +40,22 @@ FilterUppercase :: proc(Rune: rune) -> (rune, bool) {
 	return unicode.to_upper(Rune), true
 }
 
+// caret_alpha returns the caret opacity for `Blink` in 0..1. When reduced motion is enabled, it
+// falls back to a crisp binary blink; otherwise it fades smoothly in and out while snapping solid
+// immediately whenever typing resets `Blink` to zero.
+@(private)
+caret_alpha :: proc(Blink: f32) -> f32 {
+	if ui.ReduceMotion() {
+		return 1 if Blink < 0.5 else 0
+	}
+	switch {
+	case Blink < 0.42: return 1
+	case Blink < 0.58: return 1 - ui.EaseValue(.InOutCubic, (Blink - 0.42) / 0.16)
+	case Blink < 0.86: return 0
+	}
+	return ui.EaseValue(.InOutCubic, (Blink - 0.86) / 0.14)
+}
+
 // text_state is what a text widget keeps between frames, keyed by the element id: the caret and
 // the anchor as byte offsets, the blink, and what the widget derives from the caller's text.
 @(private)
