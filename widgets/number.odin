@@ -104,6 +104,7 @@ number_input :: proc(
 				field.Edit.Selecting = false
 				write_number(field, Value^, Config.Decimals)
 			} else if field.Editing {
+				ui.CaptureTextInput()
 				field.Edit.Caret = clamp(field.Edit.Caret, 0, len(field.Text))
 				field.Edit.Anchor = clamp(field.Edit.Anchor, 0, len(field.Text))
 

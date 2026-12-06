@@ -103,15 +103,19 @@ Theme :: struct {
 	using common: ThemeCommon,
 	Button:       ButtonStyle,
 	ButtonIcon:   ButtonStyle,
+	LinkButton:   LinkButtonStyle,
 	Checkbox:     CheckboxStyle,
 	ColorField:   ColorFieldStyle,
 	ColorPicker:  ColorPickerStyle,
 	DropDown:     DropDownStyle,
+	Menu:         MenuStyle,
 	Radio:        RadioStyle,
 	Slider:       SliderStyle,
 	Switch:       SwitchStyle,
 	TabBar:       TabBarStyle,
 	Text:         TextStyle,
+	Tooltip:      TooltipStyle,
+	Tree:         TreeStyle,
 	Separator:    SeparatorStyle,
 	Swatch:       SwatchStyle,
 	Scrollbar:    ui.ScrollbarStyle,
@@ -123,16 +127,16 @@ DefaultTheme :: proc() -> Theme {
 	value := Theme{
 		common = {
 			Color = {
-				.Background      = ui.Hex(0x141416),
-				.Surface         = ui.Hex(0x1F1F23),
-				.SurfaceHovered  = ui.Hex(0x2B2B31),
-				.SurfacePressed  = ui.Hex(0x18181B),
-				.SurfaceDisabled = ui.Hex(0x1B1B1E),
-				.Text            = ui.Hex(0xF4F4F6),
-				.Muted           = ui.Hex(0x9A9AA4),
-				.Disabled        = ui.Hex(0x5E5E68),
+				.Background      = ui.Hex(0x121212),
+				.Surface         = ui.Hex(0x1B1B1B),
+				.SurfaceHovered  = ui.Hex(0x252525),
+				.SurfacePressed  = ui.Hex(0x151515),
+				.SurfaceDisabled = ui.Hex(0x171717),
+				.Text            = ui.Hex(0xF2F2F2),
+				.Muted           = ui.Hex(0x8E8E8E),
+				.Disabled        = ui.Hex(0x565656),
 				.Accent          = ui.Hex(0x5B8CFF),
-				.BorderColor     = ui.Hex(0x34343B),
+				.BorderColor     = ui.Hex(0x2B2B2B),
 				.Focus           = ui.Hex(0x5B8CFF, 190),
 			},
 			Metric = {
@@ -166,9 +170,30 @@ DefaultTheme :: proc() -> Theme {
 	value.ButtonIcon.Box[.Disable].BorderWidth = {}
 	value.ButtonIcon.Pad = ui.Edge(2)
 
+	accent_link := value.Color[.Accent]
+	value.LinkButton = {
+		common = {
+			Text = {
+				.Default = accent_link,
+				.Hovered = ui.Blend(accent_link, ui.Hex(0xFFFFFF), 0.25),
+				.Pressed = ui.Blend(accent_link, ui.Hex(0x000000), 0.15),
+				.Disable = value.Color[.Disabled],
+			},
+			Font     = value.Font,
+			FontSize = value.Metric[.FontSize],
+			Pad      = ui.Edge(2, 2),
+		},
+		Gap       = 6,
+		Underline = .Hover,
+	}
+
+	checkbox_box := default_box(value)
+	checkbox_box[.Default].Background = value.Color[.Background]
+	checkbox_box[.Default].BorderColor = ui.Hex(0x383838)
+	checkbox_box[.Hovered].BorderColor = ui.Hex(0x4C4C4C)
 	value.Checkbox = {
 		common = default_widget_style(value),
-		Box    = default_box(value),
+		Box    = checkbox_box,
 		Check  = {
 			.Default = value.Color[.Accent],
 			.Hovered = value.Color[.Accent],
@@ -229,6 +254,54 @@ DefaultTheme :: proc() -> Theme {
 		PanelGap = 2,
 	}
 
+	menu_item_corners := ui.Corners(max(value.Metric[.Radius] - 2, 0))
+	value.Menu = {
+		common = {
+			Text = {
+				.Default = value.Color[.Text],
+				.Hovered = value.Color[.Text],
+				.Pressed = value.Color[.Text],
+				.Disable = value.Color[.Disabled],
+			},
+			Font     = value.Font,
+			FontSize = 14,
+			Pad      = ui.Edge(8, 6),
+		},
+		Button     = value.Button,
+		IconButton = value.ButtonIcon,
+		Panel      = {
+			Background   = ui.Hex(0x202020),
+			BorderColor  = ui.Hex(0x323232),
+			BorderWidth  = ui.Edge(1),
+			CornerRadius = ui.Corners(value.Metric[.Radius]),
+		},
+		PanelPad   = ui.Edge(4),
+		PanelGap   = 4,
+		ItemPad    = ui.Edge(8, 6),
+		ItemGap    = 8,
+		Item       = {
+			.Default = {CornerRadius = menu_item_corners},
+			.Hovered = {Background = ui.Hex(0x2C2C2C), CornerRadius = menu_item_corners},
+			.Pressed = {Background = ui.Hex(0x181818), CornerRadius = menu_item_corners},
+			.Disable = {CornerRadius = menu_item_corners},
+		},
+		Icon = {
+			.Default = value.Color[.Muted],
+			.Hovered = value.Color[.Text],
+			.Pressed = value.Color[.Text],
+			.Disable = value.Color[.Disabled],
+		},
+		Shortcut = {
+			.Default = value.Color[.Muted],
+			.Hovered = value.Color[.Muted],
+			.Pressed = value.Color[.Muted],
+			.Disable = value.Color[.Disabled],
+		},
+		MinWidth  = 180,
+		IconSlot  = 16,
+		SubGap    = 4,
+	}
+
 	value.TabBar = {
 		Font      = value.Font,
 		FontSize  = value.Metric[.FontSize],
@@ -259,8 +332,6 @@ DefaultTheme :: proc() -> Theme {
 			.Pressed = value.Color[.Text],
 			.Disable = value.Color[.Disabled],
 		},
-		// A tab keeps no bottom padding, so its box reaches the bottom of the strip and covers the hairline
-		// there; the top corners are the only ones rounded.
 		TabPad = ui.Edge(10, 0),
 		Selected = {
 			.Default = {Background = value.Color[.Surface]},
@@ -329,13 +400,13 @@ DefaultTheme :: proc() -> Theme {
 			.Default = value.Color[.Accent],
 			.Hovered = value.Color[.Accent],
 			.Pressed = value.Color[.Accent],
-			.Disable = value.Color[.Disabled],
+			.Disable = ui.Blend(value.Color[.SurfaceDisabled], value.Color[.Accent], 0.30),
 		},
 		Knob = {
 			.Default = value.Color[.Text],
 			.Hovered = value.Color[.Text],
 			.Pressed = ui.Hex(0xFFFFFF),
-			.Disable = value.Color[.Disabled],
+			.Disable = ui.Hex(0x888888),
 		},
 		BorderColor = {
 			.Default = value.Color[.BorderColor],
@@ -365,7 +436,7 @@ DefaultTheme :: proc() -> Theme {
 			.Default = value.Color[.Text],
 			.Hovered = value.Color[.Text],
 			.Pressed = ui.Hex(0xFFFFFF),
-			.Disable = value.Color[.Disabled],
+			.Disable = ui.Hex(0x888888),
 		},
 		Height      = 24,
 		TrackHeight = 4,
@@ -394,6 +465,81 @@ DefaultTheme :: proc() -> Theme {
 		Thickness = 1,
 	}
 
+	value.Tooltip = {
+		Box = {
+			Background   = ui.Hex(0x222222),
+			BorderColor  = value.Color[.BorderColor],
+			BorderWidth  = ui.Edge(1),
+			CornerRadius = ui.Corners(max(value.Metric[.Radius] - 1, 0)),
+		},
+		Text          = value.Color[.Text],
+		Font          = value.Font,
+		FontSize      = 13,
+		Pad           = ui.Edge(10, 6),
+		Gap           = 4,
+		MaxWidth      = 280,
+		Delay         = 0.45,
+		PointerOffset = {14, 18},
+		AnchorGap     = 6,
+	}
+
+	accent := value.Color[.Accent]
+	border := value.Color[.BorderColor]
+	tree_corners := ui.Corners(max(value.Metric[.Radius] - 2, 0))
+	value.Tree = {
+		common = {
+			Text = {
+				.Default = value.Color[.Text],
+				.Hovered = value.Color[.Text],
+				.Pressed = value.Color[.Text],
+				.Disable = value.Color[.Disabled],
+			},
+			Font     = value.Font,
+			FontSize = value.Metric[.FontSize],
+			Pad      = ui.Edge(6, 4),
+		},
+		Row = {
+			.Default = {CornerRadius = tree_corners},
+			.Hovered = {Background = value.Color[.SurfaceHovered], CornerRadius = tree_corners},
+			.Pressed = {Background = value.Color[.SurfacePressed], CornerRadius = tree_corners},
+			.Disable = {CornerRadius = tree_corners},
+		},
+		Selected = {
+			.Default = {Background = ui.Color{accent.r, accent.g, accent.b, 48}, CornerRadius = tree_corners},
+			.Hovered = {Background = ui.Color{accent.r, accent.g, accent.b, 68}, CornerRadius = tree_corners},
+			.Pressed = {Background = ui.Color{accent.r, accent.g, accent.b, 84}, CornerRadius = tree_corners},
+			.Disable = {Background = value.Color[.SurfaceDisabled], CornerRadius = tree_corners},
+		},
+		Framed = default_box(value),
+		SelectedText = {
+			.Default = value.Color[.Text],
+			.Hovered = value.Color[.Text],
+			.Pressed = value.Color[.Text],
+			.Disable = value.Color[.Disabled],
+		},
+		Icon = {
+			.Default = value.Color[.Muted],
+			.Hovered = value.Color[.Text],
+			.Pressed = value.Color[.Text],
+			.Disable = value.Color[.Disabled],
+		},
+		Arrow = {
+			.Default = value.Color[.Muted],
+			.Hovered = value.Color[.Text],
+			.Pressed = value.Color[.Text],
+			.Disable = value.Color[.Disabled],
+		},
+		ArrowSize     = 14,
+		ArrowGap      = 6,
+		IconGap       = 6,
+		Indent        = 26,
+		RowGap        = 2,
+		BodyGap       = 2,
+		LineColor     = {border.r, border.g, border.b, 180},
+		LineThickness = 1,
+		BulletRadius  = 2.5,
+	}
+
 	value.Scrollbar = ui.CurrentScrollbarStyle()
 	return value
 }
@@ -403,7 +549,7 @@ DefaultTheme :: proc() -> Theme {
 SetTheme :: proc(Value: Theme) {
 	theme = Value
 	ui.SetScrollbarStyle(Value.Scrollbar)
-	ui.SetFocusStyle({Color = Value.Color[.Focus], Width = 1, Gap = 2})
+	ui.SetFocusStyle({Color = Value.Color[.Focus], Width = 1, Gap = 1})
 }
 
 // CurrentTheme returns a copy of the global theme, for changing one token or copying a widget
@@ -420,6 +566,11 @@ CurrentButtonStyle :: proc() -> ButtonStyle {
 // CurrentButtonIconStyle returns a copy of the theme's icon button style, for one call to extend.
 CurrentButtonIconStyle :: proc() -> ButtonStyle {
 	return theme.ButtonIcon
+}
+
+// CurrentLinkButtonStyle returns a copy of the theme's link button style, for one call to extend.
+CurrentLinkButtonStyle :: proc() -> LinkButtonStyle {
+	return theme.LinkButton
 }
 
 // CurrentCheckboxStyle returns a copy of the theme's checkbox style, for one call to extend.
@@ -447,6 +598,11 @@ CurrentDropDownStyle :: proc() -> DropDownStyle {
 	return theme.DropDown
 }
 
+// CurrentMenuStyle returns a copy of the theme's menu style, for one call to extend.
+CurrentMenuStyle :: proc() -> MenuStyle {
+	return theme.Menu
+}
+
 // CurrentTabBarStyle returns a copy of the theme's tab bar style, for one call to extend.
 CurrentTabBarStyle :: proc() -> TabBarStyle {
 	return theme.TabBar
@@ -455,6 +611,16 @@ CurrentTabBarStyle :: proc() -> TabBarStyle {
 // CurrentTextStyle returns a copy of the theme's text style, for one call to extend.
 CurrentTextStyle :: proc() -> TextStyle {
 	return theme.Text
+}
+
+// CurrentTooltipStyle returns a copy of the theme's tooltip style, for one call to extend.
+CurrentTooltipStyle :: proc() -> TooltipStyle {
+	return theme.Tooltip
+}
+
+// CurrentTreeStyle returns a copy of the theme's tree style, for one call to extend.
+CurrentTreeStyle :: proc() -> TreeStyle {
+	return theme.Tree
 }
 
 // CurrentSeparatorStyle returns a copy of the theme's separator style, for one call to extend.
@@ -573,4 +739,9 @@ ReduceMotion :: proc() -> bool {
 @(private) ANIM_BASE :: f32(0.18)
 
 @(private)
-theme: Theme = DefaultTheme()
+theme: Theme
+
+@(init, private="file")
+init_theme :: proc() {
+	theme = DefaultTheme()
+}

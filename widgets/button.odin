@@ -76,3 +76,56 @@ ButtonIcon :: proc(
 	}
 	return false
 }
+
+// LinkUnderline controls when a `LinkButton` paints its bottom underline.
+LinkUnderline :: enum u8 {
+	Hover,
+	Always,
+	Never,
+}
+
+// LinkButtonStyle paints a `LinkButton`: shared text style, icon gap, and underline mode.
+LinkButtonStyle :: struct {
+	using common: WidgetStyle,
+	Gap:          f32,
+	Underline:    LinkUnderline,
+}
+
+// LinkButton declares a borderless hyperlink-style button and returns whether it was activated
+// this frame. `Icon` places a glyph before the label (`Unknown` leaves it out).
+LinkButton :: proc(
+	Text:   string,
+	Config: WidgetConfig = {},
+	Style:  ^LinkButtonStyle = nil,
+	Icon:   ui.Icon = .Unknown,
+	loc := #caller_location,
+) -> bool {
+	style := Style if Style != nil else &theme.LinkButton
+	width := Config.Width.? or_else ui.Sizing{}
+	height := Config.Height.? or_else ui.Sizing{}
+	focusable := Config.Focusable.? or_else true
+
+	if widget_box({Width = width, Height = height, Pad = style.Pad, Gap = style.Gap, Justify = .Center, Align = .Center}, Config.Disabled, Focusable = focusable, loc = loc) {
+		element := ui.LastId()
+		state := widget_state(element, Config.Disabled)
+		tint := ui.Animate(style.Text[state], ANIM_FAST, Element = element)
+
+		// Keep a constant 1px bottom border slot when underline can appear so hovering never shifts layout.
+		if style.Underline != .Never {
+			show := !Config.Disabled && (style.Underline == .Always || state == .Hovered || state == .Pressed)
+			line := tint
+			if !show do line.a = 0
+			ui.SetStyle(element, {
+				BorderColor = ui.Animate(line, ANIM_FAST, Element = element),
+				BorderWidth = {Bottom = 1},
+			})
+		}
+		widget_cursor(element, Config.Disabled)
+
+		if Icon != .Unknown do ui.Glyph(Icon, {Hit = .Ignore}, {Color = tint, Size = style.FontSize})
+		ui.Label(Text, {Hit = .Ignore}, {Color = tint, Size = style.FontSize, Font = style.Font})
+
+		return !Config.Disabled && ui.Activated(element)
+	}
+	return false
+}

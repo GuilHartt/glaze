@@ -71,6 +71,7 @@ DropDown :: proc(
 @(private="file")
 drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items: []string, Style: ^DropDownStyle, Walk: bool) -> bool {
 	if Walk {
+		ui.CaptureKeyboard()
 		if ui.KeyPressed(.Down, Repeat = true) do Drop.Highlight = min(Drop.Highlight + 1, len(Items) - 1)
 		if ui.KeyPressed(.Up, Repeat = true) do Drop.Highlight = max(Drop.Highlight - 1, 0)
 		if ui.KeyPressed(.Escape) do Drop.Open = false
@@ -84,7 +85,7 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 	changed := false
 	rect := ui.ElementRect(Element)
 	panel := Style.Box[.Default]
-	if ui.Floating(Element, {0, rect.h + Style.PanelGap}, {}, {Width = ui.Fixed(rect.w), Pad = Style.PanelPad, Hit = .Pass}, panel) {
+	if ui.Floating(Element, {0, rect.h + Style.PanelGap}, {}, {Width = ui.Fixed(rect.w), Pad = Style.PanelPad, Hit = .Stop}, panel) {
 		panel_id := ui.LastId()
 		pop := ui.Spring(f32(1), Stiffness = 400, Damping = 26, From = f32(0), Element = panel_id)
 		alpha := ui.Animate(f32(1), 0.15, .OutQuad, From = f32(0), Element = panel_id)

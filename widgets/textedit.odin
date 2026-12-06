@@ -53,6 +53,7 @@ TextEdit :: proc(
 		block, lines := text_edit_lines(Text^[:], edit, view.w, style.Font, style.FontSize, wrap)
 
 		if focused {
+			ui.CaptureTextInput()
 			first := !edit.Active
 			if first {
 				clear(&edit.Original)

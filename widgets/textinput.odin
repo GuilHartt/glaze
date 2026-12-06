@@ -39,6 +39,7 @@ TextInput :: proc(
 		view := ui.ContentRect(element)
 
 		if focused {
+			ui.CaptureTextInput()
 			first := !edit.Active
 			if first {
 				clear(&edit.Original)
