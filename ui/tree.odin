@@ -97,16 +97,24 @@ State :: struct {
 	press_ids:    [MouseButton]ElementId,
 	press_pos:    [MouseButton]Vec2,
 	click_ids:    [MouseButton]ElementId,
-	focus_id:     ElementId,
-	tab_claim:    ElementId,
-	drag:         ScrollDrag,
-	drag_drop:    DragDrop,
-	cursor:       CursorIcon,
+	focus_id:              ElementId,
+	focus_visible:         bool,
+	tab_claim:             ElementId,
+	drag:                  ScrollDrag,
+	drag_drop:             DragDrop,
+	cur_capture:           Capture,
+	prev_capture:          Capture,
+	in_frame:              bool,
+	press_released:        bool,
+	popup_dismissed_mouse: bool,
+	popup_dismissed_key:   bool,
+	cursor:                CursorIcon,
 	storage:      StorageTable,
 	prev:         [dynamic]Placement,
 	published:    u32,
-	nodes:        [dynamic]Node,
-	scopes:       [dynamic]Scope,
+	nodes:                 [dynamic]Node,
+	scopes:                [dynamic]Scope,
+	last_id:               ElementId,
 	floats:       [dynamic]Float,
 	transforms:   [dynamic]NodeTransform,
 	popups:       [dynamic]PopupEntry,
@@ -171,12 +179,19 @@ FrameCount :: proc() -> u32 {
 Begin :: proc() {
 	state.frame += 1
 	state.animating = false
+	state.prev_capture = state.cur_capture
+	state.cur_capture = {}
+	state.in_frame = true
+	state.press_released = false
+	state.popup_dismissed_mouse = false
+	state.popup_dismissed_key = false
 	event_begin()
 	scrollbar_update()
 	focus_begin()
 	scroll_update()
 	clear(&state.nodes)
 	clear(&state.scopes)
+	state.last_id = 0
 	clear(&state.floats)
 	clear(&state.transforms)
 	clear(&state.bars)
@@ -202,8 +217,10 @@ End :: proc() {
 	draw_build()
 	drag_drop_end()
 	popup_escape()
+	if state.drag.id != 0 && MouseReleased(.Left) do state.press_released = true
 	input_end_frame()
 	if !MouseDown(.Left) && !MouseReleased(.Left) do state.drag = {}
+	state.in_frame = false
 }
 
 // OpenNode opens a new node and makes it the parent of everything declared until the matching
@@ -224,6 +241,7 @@ OpenNode :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, Direction: 
 	idx := u32(len(state.nodes))
 	append(&state.nodes, Node{id = node_id, config = Config, style = Style, bar = bar, direction = Direction})
 	append(&state.scopes, Scope{id = node_id, node = idx})
+	state.last_id = node_id
 	return node_id
 }
 
@@ -239,13 +257,13 @@ CloseNode :: proc() #no_bounds_check {
 		return
 	}
 	state.nodes[scope.node].subtree_end = u32(len(state.nodes))
+	state.last_id = state.nodes[scope.node].id
 }
 
-// LastId returns the id of the last element declared, leaf or container. The interaction
-// queries take it when no id is passed.
+// LastId returns the id of the last element opened or closed: inside a container's block it is
+// that container, and immediately after a composite widget returns it is that widget's root node.
 LastId :: proc() -> ElementId #no_bounds_check {
-	if len(state.nodes) == 0 do return 0
-	return state.nodes[len(state.nodes) - 1].id
+	return state.last_id
 }
 
 // SetStyle replaces the style of the element `Element`, which must have been declared this frame.
@@ -302,6 +320,37 @@ SetTextStyle :: proc(Element: ElementId, Style: LabelStyle) {
 ElementRect :: proc(Element: ElementId = 0) -> Rect {
 	rect, _ := published_rect(target_id(Element))
 	return rect
+}
+
+// FirstChild returns the first direct non-floating child of `Element` in the current frame, or 0.
+// An `Element` of 0 targets the last element declared.
+FirstChild :: proc(Element: ElementId = 0) -> ElementId {
+	i := node_of(target_id(Element))
+	if i == NO_NODE do return 0
+	end := state.nodes[i].subtree_end
+	if end <= i + 1 || int(end) > len(state.nodes) do return 0
+	for c := i + 1; c < end; c = next_sibling(c) {
+		if !state.nodes[c].floating do return state.nodes[c].id
+	}
+	return 0
+}
+
+// NextSibling returns the next non-floating sibling after `Element` in the current frame, or 0.
+// An `Element` of 0 targets the last element declared.
+NextSibling :: proc(Element: ElementId = 0) -> ElementId {
+	i := node_of(target_id(Element))
+	if i == NO_NODE || i == 0 do return 0
+	end := u32(len(state.nodes))
+	for j := int(i) - 1; j >= 0; j -= 1 {
+		if state.nodes[j].subtree_end > i {
+			end = state.nodes[j].subtree_end
+			break
+		}
+	}
+	for c := next_sibling(i); c < end; c = next_sibling(c) {
+		if !state.nodes[c].floating do return state.nodes[c].id
+	}
+	return 0
 }
 
 // published_rect returns the rect the last finished layout gave `Element`, and whether it was found. The frame

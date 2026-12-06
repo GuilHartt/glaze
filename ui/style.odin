@@ -83,12 +83,22 @@ ScrollbarStyle :: struct {
 	Gap:          f32,
 }
 
+// FocusMode controls when the focus ring paints around the focused element. `Keyboard` (the
+// default) shows it only during keyboard navigation, hiding it on pointer clicks; `Always` shows
+// it whenever an element has focus; `Never` hides the ring while keeping keyboard focus active.
+FocusMode :: enum u8 {
+	Keyboard,
+	Always,
+	Never,
+}
+
 // FocusStyle is how the ring around the focused element paints. `Gap` keeps the stroke off the box,
 // and the ring sits outside it, so the focus never takes layout space.
 FocusStyle :: struct {
 	Color: Color,
 	Width: f32,
 	Gap:   f32,
+	Mode:  FocusMode,
 }
 
 // Hex returns the color of the 0xRRGGBB value `Rgb`, with `Alpha` as its alpha channel.

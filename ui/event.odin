@@ -95,14 +95,28 @@ FocusedId :: proc() -> ElementId {
 }
 
 // RequestFocus moves the keyboard focus to `Element`. An `Element` of 0 targets the last element
-// declared, matching the interaction queries.
-RequestFocus :: proc(Element: ElementId = 0) {
+// declared, matching the interaction queries. Pass `ShowRing = true` when moving focus in response
+// to keyboard navigation so the focus ring appears in `FocusMode.Keyboard`.
+RequestFocus :: proc(Element: ElementId = 0, ShowRing := false) {
 	state.focus_id = target_id(Element)
+	if ShowRing && state.focus_id != 0 do state.focus_visible = true
+}
+
+// FocusVisible reports whether the focus ring is visible for the currently focused element.
+FocusVisible :: proc() -> bool {
+	if state.focus_id == 0 do return false
+	switch focus_style.Mode {
+	case .Keyboard: return state.focus_visible
+	case .Always:   return true
+	case .Never:    return false
+	}
+	return false
 }
 
 // ClearFocus drops the keyboard focus, so no element owns it.
 ClearFocus :: proc() {
 	state.focus_id = 0
+	state.focus_visible = false
 }
 
 // ClaimTab makes `Element` keep a plain Tab as input instead of letting it move the focus, until the
@@ -110,6 +124,55 @@ ClearFocus :: proc() {
 // 0 targets the last element declared.
 ClaimTab :: proc(Element: ElementId = 0) {
 	state.tab_claim = target_id(Element)
+}
+
+// Capture tracks per-frame input ownership claims raised by widgets or custom controls.
+@(private)
+Capture :: struct {
+	mouse:    bool,
+	keyboard: bool,
+	text:     bool,
+}
+
+// CaptureMouse marks pointer input as owned by the UI for the current frame.
+CaptureMouse :: proc() {
+	state.cur_capture.mouse = true
+}
+
+// CaptureKeyboard marks keyboard input as owned by the UI for the current frame.
+CaptureKeyboard :: proc() {
+	state.cur_capture.keyboard = true
+}
+
+// CaptureTextInput marks text and keyboard input as owned by the UI for the current frame.
+// Text-editing widgets call this while focused so hosts can block hotkeys and enable IME.
+CaptureTextInput :: proc() {
+	state.cur_capture.text = true
+	state.cur_capture.keyboard = true
+}
+
+// WantCaptureMouse reports whether the UI owns pointer input (hovering a UI surface, holding or
+// releasing a UI press, dragging a scrollbar or payload, an open/dismissed popup, or an explicit
+// `CaptureMouse`). Games and editors should ignore mouse input over the world while true.
+WantCaptureMouse :: proc() -> bool {
+	if state.cur_capture.mouse || (state.in_frame && state.prev_capture.mouse) do return true
+	return state.hover_owner != 0 || press_owner() != 0 || state.press_released ||
+		state.drag.id != 0 || state.drag_drop.active ||
+		len(state.popups) > 0 || state.popup_dismissed_mouse
+}
+
+// WantCaptureKeyboard reports whether the UI owns keyboard input (an active text field, keyboard
+// focus navigation, an open/dismissed popup, or an explicit `CaptureKeyboard`). Games and editors
+// should ignore movement keys and hotkeys while true.
+WantCaptureKeyboard :: proc() -> bool {
+	if state.cur_capture.keyboard || (state.in_frame && state.prev_capture.keyboard) do return true
+	return state.focus_visible || len(state.popups) > 0 || state.popup_dismissed_key
+}
+
+// WantTextInput reports whether a focused text-editing widget is currently consuming typed input,
+// for suppressing character hotkeys or toggling platform IME / on-screen keyboards.
+WantTextInput :: proc() -> bool {
+	return state.cur_capture.text || (state.in_frame && state.prev_capture.text)
 }
 
 // Activated reports whether `Element` was clicked or, while focused, activated by Enter or Space.
@@ -244,9 +307,12 @@ event_begin :: proc() #no_bounds_check {
 		state.click_ids[button] = 0
 		if MouseReleased(button) {
 			pressed := state.press_ids[button]
-			if pressed != 0 && pressed == owner {
-				state.click_ids[button] = pressed
-				record_click(button, pressed)
+			if pressed != 0 {
+				state.press_released = true
+				if pressed == owner {
+					state.click_ids[button] = pressed
+					record_click(button, pressed)
+				}
 			}
 			state.press_ids[button] = 0
 		}
@@ -283,7 +349,7 @@ next_focus :: proc(Current: ElementId, Back: bool, Lo, Hi: u32) -> ElementId {
 
 // DEFAULT_FOCUS is how the ring paints until the host sets its own.
 @(private="file")
-DEFAULT_FOCUS :: FocusStyle{Color = {255, 255, 255, 90}, Width = 1, Gap = 2}
+DEFAULT_FOCUS :: FocusStyle{Color = {255, 255, 255, 90}, Width = 1, Gap = 1}
 
 // focus_style is how the ring around the focused element paints.
 @(private)
@@ -329,6 +395,7 @@ focus_begin :: proc() {
 		state.focus_id = 0
 	}
 	if MousePressed(.Left) {
+		state.focus_visible = false
 		if !Trapped {
 			state.focus_id = focus_target(node_of(state.press_ids[.Left]))
 		} else if popup_contains(state.press_ids[.Left]) || popup_hit(MousePos()) {
@@ -347,6 +414,7 @@ focus_begin :: proc() {
 		return
 	}
 	state.focus_id = next_focus(state.focus_id, shift, Lo, Hi)
+	state.focus_visible = state.focus_id != 0
 }
 
 // PAYLOAD_MAX is the largest drag payload that travels inline, in bytes. Larger data goes by a

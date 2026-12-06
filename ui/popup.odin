@@ -182,6 +182,7 @@ popup_outside :: proc() {
 	if state.press_ids[.Left] == top.id do return
 	if popup_contains(state.press_ids[.Left]) || popup_hit(MousePos()) do return
 	popup_close(top.id, false)
+	state.popup_dismissed_mouse = true
 }
 
 // popup_escape closes the top popup on Escape.
@@ -189,5 +190,8 @@ popup_outside :: proc() {
 popup_escape :: proc() {
 	if !KeyPressed(.Escape) do return
 	top := popup_top()
-	if top != nil && .CloseOnEscape in top.flags do popup_close(top.id, true)
+	if top != nil && .CloseOnEscape in top.flags {
+		popup_close(top.id, true)
+		state.popup_dismissed_key = true
+	}
 }

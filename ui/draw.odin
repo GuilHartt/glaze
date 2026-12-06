@@ -1140,7 +1140,8 @@ apply_node_transform :: proc(VtxStart, CmdStart: int, ParentClip: Rect, Pivot: V
 @(private="file")
 draw_focus :: proc(i: u32) #no_bounds_check {
 	n := &state.nodes[i]
-	if state.focus_id == 0 || n.id != state.focus_id || !n.config.Focusable do return
+	if !FocusVisible() || n.id != state.focus_id || !n.config.Focusable do return
+	if focus_style.Width <= 0 || focus_style.Color.a == 0 do return
 
 	t := Animate(f32(1), 0.16, .OutCubic, From = f32(0), Element = n.id)
 	grow := focus_style.Gap + focus_style.Width + (1 - t) * 3
