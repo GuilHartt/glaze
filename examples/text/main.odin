@@ -27,7 +27,7 @@ main :: proc() {
 		ui.End()
 
 		rl.BeginDrawing()
-		rl.ClearBackground(rl.BLACK)
+		rl.ClearBackground(rl.Color{18, 18, 18, 255})
 		backend.Render()
 		rl.EndDrawing()
 	}
@@ -44,6 +44,6 @@ screen :: proc() {
 }
 
 section :: proc(Title: string, Tint: ui.Color, Body: string, Style: ui.LabelStyle) {
-	ui.Label(Title, {Width = ui.Fill()}, {Size = 12, Color = Tint})
+	ui.Label(Title, {Width = ui.Fill()}, {Size = 14, Color = Tint})
 	ui.Label(Body, {Width = ui.Fill()}, Style)
 }

@@ -1,87 +1,93 @@
 package main
 
+import "core:fmt"
 import rl "vendor:raylib"
 import backend "../../backends/raylib"
 import ui "../../ui"
 import widgets "../../widgets"
 
-// BODY is the text every page shows, so the demo stays about the bar and not about the content.
-BODY :: "Every tab keeps the width of its name, and a strip that does not fit scrolls. Click a tab to select it, press the x to close it, and the bar reports the index so the caller drops it."
+DEFAULT_TABS :: [?]widgets.TabItem{
+	{Text = "main.odin",   Icon = .Code,     Close = .Hover},
+	{Text = "layout.odin", Icon = .Layout,   Close = .Always},
+	{Text = "draw.odin",   Icon = .Image,    Close = .Hover},
+	{Text = "input.odin",  Icon = .Terminal, Close = .Hover},
+	{Text = "text.odin",   Icon = .Type,     Close = .Hover},
+	{Text = "scroll.odin", Icon = .Folder,   Close = .Hover},
+	{Text = "notes.md",    Icon = .Book},
+}
 
-tabs: [dynamic]widgets.TabItem
-pages: [dynamic]widgets.TabItem
-current: int
-page: int
+State :: struct {
+	Tabs:      [dynamic]widgets.TabItem,
+	Current:   int,
+	EventBuf:  [128]u8,
+	LastEvent: string,
+}
 
 main :: proc() {
 	rl.SetTraceLogLevel(.WARNING)
-	rl.InitWindow(720, 440, "Glaze tab bar")
+	rl.InitWindow(660, 260, "Glaze tab bar")
 	defer rl.CloseWindow()
 	rl.SetTargetFPS(60)
 	backend.Setup()
 
-	append(&tabs,
-		widgets.TabItem{Text = "main.odin", Icon = .Code, Close = .Hover},
-		widgets.TabItem{Text = "layout.odin", Icon = .Layout, Close = .Always},
-		widgets.TabItem{Text = "draw.odin", Icon = .Image, Close = .Hover},
-		widgets.TabItem{Text = "input.odin", Icon = .Terminal, Close = .Hover},
-		widgets.TabItem{Text = "text.odin", Icon = .Type, Close = .Hover},
-		widgets.TabItem{Text = "icon.odin", Icon = .Hash, Close = .Hover},
-		widgets.TabItem{Text = "scroll.odin", Icon = .Folder, Close = .Hover},
-		widgets.TabItem{Text = "notes.md", Icon = .Book},
-	)
-	append(&pages,
-		widgets.TabItem{Text = "Overview", Icon = .Layout},
-		widgets.TabItem{Text = "Guides", Icon = .Book},
-		widgets.TabItem{Text = "Reference", Icon = .Library},
-	)
-	current = 1
-	defer delete(tabs)
-	defer delete(pages)
+	state := State{
+		Current   = 1,
+		LastEvent = "Click a tab to select, drag to reorder, press x to close, or use Ctrl+Tab.",
+	}
+	reset_tabs(&state)
+	defer delete(state.Tabs)
 
 	for !rl.WindowShouldClose() {
 		backend.Update()
 
 		ui.Begin()
-		if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(24), Gap = 16}) {
-			editor()
-			disabled()
+		if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(22)}) {
+			editor(&state)
 		}
 		ui.End()
 
 		rl.BeginDrawing()
-		rl.ClearBackground(rl.BLACK)
+		rl.ClearBackground(rl.Color{18, 18, 18, 255})
 		backend.Render()
 		rl.EndDrawing()
 	}
 }
 
-// editor draws the bar and the page of the current tab. Closing a tab drops it from the list, which is
-// what makes the list mutable: it grows and shrinks while the demo runs.
-editor :: proc() {
-	closed, ok := widgets.TabBar(tabs[:], &current, {Arrows = .Auto})
-	if !ok do return
-
-	if closed >= 0 {
-		ordered_remove(&tabs, closed)
-		if closed < current do current -= 1
-		current = clamp(current, 0, max(len(tabs) - 1, 0))
-		return
-	}
-
-	theme := widgets.CurrentTheme()
-	ui.Label(tabs[current].Text, {Width = ui.Fill(), Hit = .Ignore}, {Size = 20, Color = theme.Color[.Text]})
-	ui.Label(BODY, {Width = ui.Fill(), Hit = .Ignore}, {Size = 14, Color = theme.Color[.Muted], Wrap = .Word})
+reset_tabs :: proc(S: ^State) {
+	clear(&S.Tabs)
+	for item in DEFAULT_TABS do append(&S.Tabs, item)
+	S.Current = clamp(S.Current, 0, len(S.Tabs) - 1)
 }
 
-// disabled is the same bar with `Disabled` set: it still shows its tabs and the tone of the current one,
-// and takes no press. `Arrows = .Always` keeps the paging control visible here, since these tabs fit.
-disabled :: proc() {
+editor :: proc(S: ^State) {
 	theme := widgets.CurrentTheme()
-	if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Gap = 8}) {
-		ui.Label("Disabled, with arrows always shown", {Width = ui.Fill(), Hit = .Ignore}, {Size = 13, Color = theme.Color[.Muted]})
-		if _, ok := widgets.TabBar(pages[:], &page, {Disabled = true, Arrows = .Always}); ok {
-			ui.Label("A disabled bar still shows its tabs and takes no press.", {Width = ui.Fill(), Hit = .Ignore}, {Size = 14, Color = theme.Color[.Muted], Wrap = .Word})
+	res: widgets.TabBarResult
+	if widgets.TabBar(S.Tabs[:], &S.Current, {Arrows = .Auto, Reorder = true}, Result = &res) {
+		if closed, ok := res.Closed.?; ok {
+			S.LastEvent = fmt.bprintf(S.EventBuf[:], "Closed %s", S.Tabs[closed].Text)
+			ordered_remove(&S.Tabs, closed)
+			if closed < S.Current do S.Current -= 1
+			S.Current = clamp(S.Current, 0, max(len(S.Tabs) - 1, 0))
+			return
+		}
+		if moved, ok := res.Moved.?; ok {
+			S.LastEvent = fmt.bprintf(S.EventBuf[:], "Moved %s (%d -> %d)", S.Tabs[moved.To].Text, moved.From + 1, moved.To + 1)
+		}
+
+		if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Gap = 10}) {
+			if ui.Row({Width = ui.Fill(), Align = .Center, Justify = .SpaceBetween}) {
+				ui.Label(S.Tabs[S.Current].Text, {Hit = .Ignore}, {Size = 18, Color = theme.Color[.Text]})
+				ui.Label(fmt.tprintf("%d / %d", S.Current + 1, len(S.Tabs)), {Hit = .Ignore}, {Size = 13, Color = theme.Color[.Muted]})
+			}
+			ui.Label(S.LastEvent, {Width = ui.Fill(), Hit = .Ignore}, {Size = 14, Color = theme.Color[.Muted], Wrap = .Word})
+
+			if ui.Row({Width = ui.Fill(), Height = ui.Fill(), Hit = .Ignore}) {}
+			if len(S.Tabs) < len(DEFAULT_TABS) {
+				if widgets.LinkButton("Restore closed tabs", Icon = .Folder) {
+					reset_tabs(S)
+					S.LastEvent = "Restored all tabs."
+				}
+			}
 		}
 	}
 }
