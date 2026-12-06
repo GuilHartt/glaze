@@ -180,8 +180,68 @@ draw_begin_frame :: proc() {
 	list.fringe = 1 / effective_scale()
 }
 
+// rect_has_corners reports whether any corner of `C` is rounded.
+@(private="file")
+rect_has_corners :: #force_inline proc "contextless" (C: CornerRadius) -> bool {
+	return C.TopLeft > 0 || C.TopRight > 0 || C.BottomRight > 0 || C.BottomLeft > 0
+}
+
+// rect_fill_fast emits an axis-aligned rectangle directly without going through the polygon path
+// or computing square roots for miter normals.
+@(private="file")
+rect_fill_fast :: proc(List: ^DrawList, R: Rect, C0, C1, C2, C3: Color) {
+	if R.w <= 0 || R.h <= 0 do return
+
+	uv := use_atlas(List)
+	x0, y0 := R.x, R.y
+	x1, y1 := R.x + R.w, R.y + R.h
+	feather := List.fringe if List.antialias else 0
+
+	base := u32(len(List.vertices))
+	if feather <= 0 {
+		reserve(&List.vertices, len(List.vertices) + 4)
+		reserve(&List.indices, len(List.indices) + 6)
+		append(&List.vertices,
+			Vertex{Pos = {x0, y0}, UV = uv, Color = C0},
+			Vertex{Pos = {x1, y0}, UV = uv, Color = C1},
+			Vertex{Pos = {x1, y1}, UV = uv, Color = C2},
+			Vertex{Pos = {x0, y1}, UV = uv, Color = C3},
+		)
+		quad_indices(List, base, base + 1, base + 2, base + 3)
+		mesh_command(List, 6)
+		return
+	}
+
+	e0, e1, e2, e3 := C0, C1, C2, C3
+	e0.a, e1.a, e2.a, e3.a = 0, 0, 0, 0
+
+	reserve(&List.vertices, len(List.vertices) + 8)
+	reserve(&List.indices, len(List.indices) + 30)
+	append(&List.vertices,
+		Vertex{Pos = {x0, y0}, UV = uv, Color = C0},
+		Vertex{Pos = {x1, y0}, UV = uv, Color = C1},
+		Vertex{Pos = {x1, y1}, UV = uv, Color = C2},
+		Vertex{Pos = {x0, y1}, UV = uv, Color = C3},
+		Vertex{Pos = {x0 - feather, y0 - feather}, UV = uv, Color = e0},
+		Vertex{Pos = {x1 + feather, y0 - feather}, UV = uv, Color = e1},
+		Vertex{Pos = {x1 + feather, y1 + feather}, UV = uv, Color = e2},
+		Vertex{Pos = {x0 - feather, y1 + feather}, UV = uv, Color = e3},
+	)
+	quad_indices(List, base, base + 1, base + 2, base + 3)
+	outer := base + 4
+	quad_indices(List, base + 0, outer + 0, outer + 1, base + 1)
+	quad_indices(List, base + 1, outer + 1, outer + 2, base + 2)
+	quad_indices(List, base + 2, outer + 2, outer + 3, base + 3)
+	quad_indices(List, base + 3, outer + 3, outer + 0, base + 0)
+	mesh_command(List, 30)
+}
+
 // AddRectFilled appends a filled rectangle, rounding each corner by its own radius.
 AddRectFilled :: proc(Rect: Rect, Tint: Color, CornerRadius: CornerRadius = {}) {
+	if !rect_has_corners(CornerRadius) {
+		rect_fill_fast(&list, Rect, Tint, Tint, Tint, Tint)
+		return
+	}
 	path_rect(&list, Rect, CornerRadius, Tint)
 	path_fill_convex(&list)
 }
@@ -194,6 +254,10 @@ AddRectStroke :: proc(Rect: Rect, Tint: Color, Thickness: f32 = 1, CornerRadius:
 
 // AddRectGradient appends a rectangle fading across its four corner colors.
 AddRectGradient :: proc(Rect: Rect, #no_broadcast Colors: Gradient, CornerRadius: CornerRadius = {}) {
+	if !rect_has_corners(CornerRadius) {
+		rect_fill_fast(&list, Rect, Colors[0], Colors[1], Colors[2], Colors[3])
+		return
+	}
 	path_rect(&list, Rect, CornerRadius, Colors[0])
 	path_gradient(&list, Rect, Colors)
 	path_fill_convex(&list)
@@ -354,7 +418,7 @@ MAX_POLYGON_SIDES :: 64
 ARC_SEGMENT_MAX :: 96
 
 @(private="file")
-ARC_ERROR :: 0.10
+ARC_ERROR :: 0.15
 
 // path_gradient samples `Colors` at every point of the path, over `Box`.
 @(private="file")
@@ -447,10 +511,13 @@ path_rect :: proc(List: ^DrawList, Rect: Rect, CornerRadius: CornerRadius, Tint:
 	path_corner(List, {x0 + bl, y1 - bl}, {x0, y1}, bl, half_pi, half_pi * 2, Tint)
 }
 
-// MITER_LIMIT is how far a joint may stretch past its point before the corner is cut short, and
-// MITER_MIN keeps the miter division finite on a doubled-back path.
+// MITER_LIMIT caps stroke joins, FILL_MITER_LIMIT caps fill antialias fringes on sharp tips,
+// and MITER_MIN keeps the miter division finite on doubled-back edges.
 @(private="file")
-MITER_LIMIT :: 4
+MITER_LIMIT :: 2.5
+
+@(private="file")
+FILL_MITER_LIMIT :: 2.2
 
 @(private="file")
 MITER_MIN :: 0.0001
@@ -471,11 +538,39 @@ edge_normal :: #force_inline proc(A, B: Vec2) -> Vec2 {
 	return {d.y / length, -d.x / length}
 }
 
+// path_signed_area returns twice the signed area of `List.path` on a y-down screen (positive CW).
+@(private="file")
+path_signed_area :: proc(List: ^DrawList) -> f32 {
+	n := len(List.path)
+	area: f32
+	for i in 0 ..< n {
+		a := List.path[i].pos
+		b := List.path[(i + 1) % n].pos
+		area += (b.x - a.x) * (b.y + a.y)
+	}
+	return -area
+}
+
+// path_ensure_cw flips a counter-clockwise convex path to clockwise (y-down) so outward antialias
+// fringes and triangle winding are always consistent regardless of caller point order.
+@(private="file")
+path_ensure_cw :: proc(List: ^DrawList) -> bool {
+	area := path_signed_area(List)
+	if abs(area) <= 1e-6 do return false
+	if area < 0 {
+		n := len(List.path)
+		for i in 0 ..< n / 2 {
+			List.path[i], List.path[n - 1 - i] = List.path[n - 1 - i], List.path[i]
+		}
+	}
+	return true
+}
+
 // path_miter_normals fills `offsets` with the outward normal of every point, so a stroke edge and
 // a fill rim offset the path once instead of per edge. A sharp corner clamps the miter, so it
 // never spikes out of the shape.
 @(private="file")
-path_miter_normals :: proc(List: ^DrawList, Closed: bool) {
+path_miter_normals :: proc(List: ^DrawList, Closed: bool, Limit: f32 = MITER_LIMIT) {
 	n := len(List.path)
 	clear(&List.offsets)
 	reserve(&List.offsets, n)
@@ -499,7 +594,7 @@ path_miter_normals :: proc(List: ^DrawList, Closed: bool) {
 		m := s / d
 
 		length := math.sqrt(m.x * m.x + m.y * m.y)
-		if length > MITER_LIMIT do m = m * (MITER_LIMIT / length)
+		if length > Limit do m = m * (Limit / length)
 		append(&List.offsets, m)
 	}
 }
@@ -510,13 +605,43 @@ quad_indices :: #force_inline proc(List: ^DrawList, A, B, C, D: u32) {
 	append(&List.indices, A, B, C, A, C, D)
 }
 
+// path_dedup removes consecutive coincident points (such as two quarter-arcs meeting on a pill)
+// so every remaining edge has a valid direction and never folds a miter or antialias fringe.
+@(private="file")
+path_dedup :: proc(List: ^DrawList, Closed: bool) {
+	n := len(List.path)
+	if n < 2 do return
+
+	eps_sq :: EDGE_MIN * EDGE_MIN
+	out := 1
+	for i in 1 ..< n {
+		d := List.path[i].pos - List.path[out - 1].pos
+		if d.x * d.x + d.y * d.y > eps_sq {
+			List.path[out] = List.path[i]
+			out += 1
+		}
+	}
+	if Closed {
+		for out > 1 {
+			d := List.path[out - 1].pos - List.path[0].pos
+			if d.x * d.x + d.y * d.y <= eps_sq {
+				out -= 1
+			} else {
+				break
+			}
+		}
+	}
+	resize(&List.path, out)
+}
+
 // path_fill_convex fills the path as a fan from its first point, then clears it. The path must
 // be convex. With antialiasing on, a ring of transparent vertices wraps the fill, so the edge
 // blends instead of stair-stepping and neighbouring fills still meet with no seam.
 @(private="file")
 path_fill_convex :: proc(List: ^DrawList) {
+	path_dedup(List, true)
 	n := len(List.path)
-	if n < 3 {
+	if n < 3 || !path_ensure_cw(List) {
 		clear(&List.path)
 		return
 	}
@@ -536,7 +661,7 @@ path_fill_convex :: proc(List: ^DrawList) {
 			append(&List.indices, base, base + u32(i), base + u32(i + 1))
 		}
 	} else {
-		path_miter_normals(List, true)
+		path_miter_normals(List, true, FILL_MITER_LIMIT)
 		reserve(&List.vertices, len(List.vertices) + n * 2)
 		reserve(&List.indices, len(List.indices) + (n - 2) * 3 + n * 6)
 
@@ -565,11 +690,12 @@ path_fill_convex :: proc(List: ^DrawList) {
 	clear(&List.path)
 }
 
-// path_stroke traces the path as a band `Thickness` wide, then clears it. Each point carries its
-// own vertices, so a join is a miter and the edges share them instead of repeating a bevelled
-// quad per segment.
+// path_stroke traces the path as a band `Thickness` wide, then clears it. Keeping `half = Thickness / 2`
+// and a full 1px antialias ramp (`outer = half + feather`) preserves constant peak brightness and
+// uniform visual weight across horizontal, vertical, fractional and curved segments alike.
 @(private="file")
 path_stroke :: proc(List: ^DrawList, Tint: Color, Thickness: f32 = 1, Closed: bool = true) {
+	path_dedup(List, Closed)
 	n := len(List.path)
 	if n < 2 || Thickness <= 0 {
 		clear(&List.path)
@@ -577,61 +703,113 @@ path_stroke :: proc(List: ^DrawList, Tint: Color, Thickness: f32 = 1, Closed: bo
 	}
 
 	uv := use_atlas(List)
-	half := Thickness / 2
-	feather: f32
-	if List.antialias do feather = List.fringe
-
-	// The fringe adds a pixel past the edge on each side, so the body keeps the width it was
-	// declared with and the blend has a whole pixel to fall across.
+	feather := List.fringe if List.antialias else 0
+	core := Tint
+	half := Thickness * 0.5
+	if feather > 0 && Thickness < feather {
+		core.a = u8(clamp(f32(Tint.a) * (Thickness / feather) + 0.5, 0, 255))
+		half = 0
+	}
 	outer := half + feather
 
 	path_miter_normals(List, Closed)
 
-	stride := 4 if feather > 0 else 2
 	start := len(List.indices)
 	base := u32(len(List.vertices))
-	extra_verts := 8 if (!Closed && feather > 0) else 0
-	extra_indices := 36 if (!Closed && feather > 0) else 0
-	reserve(&List.vertices, len(List.vertices) + n * stride + extra_verts)
-	reserve(&List.indices, len(List.indices) + n * stride * 3 + extra_indices)
+	edges := n if Closed else n - 1
 
-	faded := Tint
-	faded.a = 0
+	if feather <= 0 {
+		reserve(&List.vertices, len(List.vertices) + n * 2)
+		reserve(&List.indices, len(List.indices) + edges * 6)
 
-	for p, i in List.path {
-		m := List.offsets[i]
-		if feather > 0 {
-			append(&List.vertices, Vertex{Pos = p.pos + m * outer, UV = uv, Color = faded})
+		for p, i in List.path {
+			m := List.offsets[i]
+			append(&List.vertices, Vertex{Pos = p.pos + m * half, UV = uv, Color = core})
+			append(&List.vertices, Vertex{Pos = p.pos - m * half, UV = uv, Color = core})
 		}
-		append(&List.vertices, Vertex{Pos = p.pos + m * half, UV = uv, Color = Tint})
-		append(&List.vertices, Vertex{Pos = p.pos - m * half, UV = uv, Color = Tint})
-		if feather > 0 {
+		for i in 0 ..< edges {
+			j := (i + 1) % n
+			a := base + u32(i * 2)
+			b := base + u32(j * 2)
+			quad_indices(List, a, a + 1, b + 1, b)
+		}
+	} else if half <= 0 {
+		// Sub-pixel hairline (< 1px): 3 vertices per point (outer, center, outer).
+		faded := core
+		faded.a = 0
+
+		extra_verts := 6 if !Closed else 0
+		extra_indices := 24 if !Closed else 0
+		reserve(&List.vertices, len(List.vertices) + n * 3 + extra_verts)
+		reserve(&List.indices, len(List.indices) + edges * 12 + extra_indices)
+
+		for p, i in List.path {
+			m := List.offsets[i]
+			append(&List.vertices, Vertex{Pos = p.pos + m * outer, UV = uv, Color = faded})
+			append(&List.vertices, Vertex{Pos = p.pos, UV = uv, Color = core})
 			append(&List.vertices, Vertex{Pos = p.pos - m * outer, UV = uv, Color = faded})
 		}
-	}
+		for i in 0 ..< edges {
+			j := (i + 1) % n
+			a := base + u32(i * 3)
+			b := base + u32(j * 3)
+			quad_indices(List, a, a + 1, b + 1, b)
+			quad_indices(List, a + 1, a + 2, b + 2, b + 1)
+		}
+		if !Closed {
+			stroke_cap_thin(List, base, List.path[0].pos, List.path[0].pos - List.path[1].pos, List.offsets[0], outer, feather, uv, faded, false)
+			stroke_cap_thin(List, base + u32((n - 1) * 3), List.path[n - 1].pos, List.path[n - 1].pos - List.path[n - 2].pos, List.offsets[n - 1], outer, feather, uv, faded, true)
+		}
+	} else {
+		faded := core
+		faded.a = 0
 
-	edges := n if Closed else n - 1
-	for i in 0 ..< edges {
-		j := (i + 1) % n
-		a := base + u32(i * stride)
-		b := base + u32(j * stride)
-		if feather > 0 {
+		extra_verts := 8 if !Closed else 0
+		extra_indices := 36 if !Closed else 0
+		reserve(&List.vertices, len(List.vertices) + n * 4 + extra_verts)
+		reserve(&List.indices, len(List.indices) + edges * 18 + extra_indices)
+
+		for p, i in List.path {
+			m := List.offsets[i]
+			append(&List.vertices, Vertex{Pos = p.pos + m * outer, UV = uv, Color = faded})
+			append(&List.vertices, Vertex{Pos = p.pos + m * half, UV = uv, Color = core})
+			append(&List.vertices, Vertex{Pos = p.pos - m * half, UV = uv, Color = core})
+			append(&List.vertices, Vertex{Pos = p.pos - m * outer, UV = uv, Color = faded})
+		}
+		for i in 0 ..< edges {
+			j := (i + 1) % n
+			a := base + u32(i * 4)
+			b := base + u32(j * 4)
 			quad_indices(List, a, a + 1, b + 1, b)
 			quad_indices(List, a + 1, a + 2, b + 2, b + 1)
 			quad_indices(List, a + 2, a + 3, b + 3, b + 2)
-		} else {
-			quad_indices(List, a, a + 1, b + 1, b)
 		}
-	}
-
-	// Open paths need a fringe across both cut ends as well, or a diagonal end stair-steps.
-	if !Closed && feather > 0 {
-		stroke_cap(List, base, List.path[0].pos, List.path[0].pos - List.path[1].pos, List.offsets[0], half, outer, feather, uv, faded, false)
-		stroke_cap(List, base + u32((n - 1) * stride), List.path[n - 1].pos, List.path[n - 1].pos - List.path[n - 2].pos, List.offsets[n - 1], half, outer, feather, uv, faded, true)
+		if !Closed {
+			stroke_cap(List, base, List.path[0].pos, List.path[0].pos - List.path[1].pos, List.offsets[0], half, outer, feather, uv, faded, false)
+			stroke_cap(List, base + u32((n - 1) * 4), List.path[n - 1].pos, List.path[n - 1].pos - List.path[n - 2].pos, List.offsets[n - 1], half, outer, feather, uv, faded, true)
+		}
 	}
 
 	if count := len(List.indices) - start; count > 0 do mesh_command(List, u32(count))
 	clear(&List.path)
+}
+
+// stroke_cap_thin appends the 1px antialias fringe past one open end of a 3-vertex thin stroke.
+@(private="file")
+stroke_cap_thin :: proc(List: ^DrawList, EdgeBase: u32, Pos, OutDir, Miter: Vec2, Outer, Feather: f32, UV: Vec2, Faded: Color, Forward: bool) {
+	length := math.sqrt(OutDir.x * OutDir.x + OutDir.y * OutDir.y)
+	if length <= EDGE_MIN do return
+	dir := (OutDir / length) * Feather
+
+	cap := u32(len(List.vertices))
+	append(&List.vertices, Vertex{Pos = Pos + Miter * Outer + dir, UV = UV, Color = Faded})
+	append(&List.vertices, Vertex{Pos = Pos + dir, UV = UV, Color = Faded})
+	append(&List.vertices, Vertex{Pos = Pos - Miter * Outer + dir, UV = UV, Color = Faded})
+
+	a, b := EdgeBase, cap
+	if !Forward do a, b = b, a
+	quad_indices(List, a, a + 1, b + 1, b)
+	quad_indices(List, a + 1, a + 2, b + 2, b + 1)
 }
 
 // stroke_cap appends the 1px antialias fringe past one open end of a stroke.
@@ -890,7 +1068,21 @@ draw_border :: proc(Rect: Rect, Color: Color, Width: Edges, CornerRadius: Corner
 	w := Width
 
 	if w.Left == w.Right && w.Top == w.Bottom && w.Left == w.Top {
-		if w.Left > 0 do AddRectStroke(Rect, Color, w.Left, CornerRadius)
+		if w.Left > 0 {
+			half := w.Left * 0.5
+			inset := Rect
+			inset.x += half
+			inset.y += half
+			inset.w = max(inset.w - w.Left, 0)
+			inset.h = max(inset.h - w.Left, 0)
+			limit := min(inset.w, inset.h) * 0.5
+			cr := CornerRadius
+			cr.TopLeft     = clamp(cr.TopLeft - half, 0, limit)
+			cr.TopRight    = clamp(cr.TopRight - half, 0, limit)
+			cr.BottomRight = clamp(cr.BottomRight - half, 0, limit)
+			cr.BottomLeft  = clamp(cr.BottomLeft - half, 0, limit)
+			AddRectStroke(inset, Color, w.Left, cr)
+		}
 		return
 	}
 
@@ -900,6 +1092,49 @@ draw_border :: proc(Rect: Rect, Color: Color, Width: Edges, CornerRadius: Corner
 	if w.Right > 0 do border_side(.Right, Rect, CornerRadius, w, Color)
 }
 
+// transform_pivot returns the origin point in layout coordinates for `Rect` and normalized `Origin`.
+@(private="file")
+transform_pivot :: #force_inline proc "contextless" (R: Rect, Origin: Vec2) -> Vec2 {
+	return {R.x + R.w * Origin.x, R.y + R.h * Origin.y}
+}
+
+// transform_rect maps `R` through `Scale` around `Pivot` and `Offset`.
+@(private="file")
+transform_rect :: #force_inline proc "contextless" (R: Rect, Pivot, Scale, Offset: Vec2) -> Rect {
+	p0 := Pivot + (Vec2{R.x, R.y} - Pivot) * Scale + Offset
+	p1 := Pivot + (Vec2{R.x + R.w, R.y + R.h} - Pivot) * Scale + Offset
+	x0, x1 := min(p0.x, p1.x), max(p0.x, p1.x)
+	y0, y1 := min(p0.y, p1.y), max(p0.y, p1.y)
+	return {x0, y0, x1 - x0, y1 - y0}
+}
+
+// apply_node_transform applies a node's paint-only transform to the vertices and inner clip rects
+// emitted by its subtree.
+@(private="file")
+apply_node_transform :: proc(VtxStart, CmdStart: int, ParentClip: Rect, Pivot: Vec2, Tr: NodeTransform) {
+	has_geom := Tr.offset != {} || Tr.scale != {1, 1}
+	has_fade := Tr.opacity < 0.9999
+
+	if has_geom || has_fade {
+		for &v in list.vertices[VtxStart:] {
+			if has_geom {
+				v.Pos = Pivot + (v.Pos - Pivot) * Tr.scale + Tr.offset
+			}
+			if has_fade {
+				v.Color.a = u8(f32(v.Color.a) * Tr.opacity + 0.5)
+			}
+		}
+	}
+
+	if has_geom {
+		for &cmd in list.commands[CmdStart:] {
+			if cmd.Clip != ParentClip {
+				cmd.Clip = RectIntersect(transform_rect(cmd.Clip, Pivot, Tr.scale, Tr.offset), ParentClip)
+			}
+		}
+	}
+}
+
 // draw_focus outlines node `i` when it owns the keyboard focus. The ring sits outside the rect, so
 // it never takes layout space and focusing an element never reflows what is inside it.
 @(private="file")
@@ -907,16 +1142,33 @@ draw_focus :: proc(i: u32) #no_bounds_check {
 	n := &state.nodes[i]
 	if state.focus_id == 0 || n.id != state.focus_id || !n.config.Focusable do return
 
-	grow := focus_style.Gap + focus_style.Width
+	t := Animate(f32(1), 0.16, .OutCubic, From = f32(0), Element = n.id)
+	grow := focus_style.Gap + focus_style.Width + (1 - t) * 3
 	ring := Rect{n.rect.x - grow, n.rect.y - grow, n.rect.w + grow * 2, n.rect.h + grow * 2}
-	if !RectOverlaps(ring, list.clip) do return
+
+	tr, has_tr := transform_of(n)
+	if has_tr && tr.opacity <= 0.001 do return
+
+	vis := transform_rect(ring, transform_pivot(n.rect, tr.origin), tr.scale, tr.offset) if has_tr else ring
+	if !RectOverlaps(vis, list.clip) do return
 
 	corners := n.style.CornerRadius
 	corners.TopLeft += grow
 	corners.TopRight += grow
 	corners.BottomRight += grow
 	corners.BottomLeft += grow
-	AddRectStroke(ring, focus_style.Color, focus_style.Width, corners)
+
+	color := focus_style.Color
+	color.a = u8(f32(color.a) * clamp(t, 0, 1) + 0.5)
+
+	vtx_start := len(list.vertices)
+	cmd_start := len(list.commands)
+	parent_clip := list.clip
+	AddRectStroke(ring, color, focus_style.Width, corners)
+
+	if has_tr {
+		apply_node_transform(vtx_start, cmd_start, parent_clip, transform_pivot(n.rect, tr.origin), tr)
+	}
 }
 
 // draw_node emits node i and then its subtree. A node that clips pushes its inner rect
@@ -925,11 +1177,22 @@ draw_focus :: proc(i: u32) #no_bounds_check {
 draw_node :: proc(i: u32) #no_bounds_check {
 	n := &state.nodes[i]
 
+	tr, has_tr := transform_of(n)
+	if has_tr && tr.opacity <= 0.001 do return
+
+	vtx_start := len(list.vertices)
+	cmd_start := len(list.commands)
+	parent_clip := list.clip
+
 	// One test decides whether the element paints at all. The border is centered on the
 	// edge, so half of the widest side sits outside the rect.
 	b := n.style.BorderWidth
 	bw := max(b.Left, b.Right, b.Top, b.Bottom) / 2
-	visible := RectOverlaps({n.rect.x - bw, n.rect.y - bw, n.rect.w + bw * 2, n.rect.h + bw * 2}, list.clip)
+	vis_rect := Rect{n.rect.x - bw, n.rect.y - bw, n.rect.w + bw * 2, n.rect.h + bw * 2}
+	if has_tr {
+		vis_rect = transform_rect(vis_rect, transform_pivot(n.rect, tr.origin), tr.scale, tr.offset)
+	}
+	visible := RectOverlaps(vis_rect, list.clip)
 	corners := n.style.CornerRadius
 
 	if visible {
@@ -1040,6 +1303,9 @@ draw_node :: proc(i: u32) #no_bounds_check {
 
 	if clip do PopClipRect()
 	if visible && bars(n, n.content_size) != {} do draw_scrollbar(i)
+	if has_tr {
+		apply_node_transform(vtx_start, cmd_start, parent_clip, transform_pivot(n.rect, tr.origin), tr)
+	}
 }
 
 // draw_scrollbar draws the bar of node i on every axis that has one, with the same geometry

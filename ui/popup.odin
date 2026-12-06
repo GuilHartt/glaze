@@ -88,6 +88,12 @@ OpenPopup :: proc(
 	p := popup_find(target_id(Element))
 	if p == nil do return false
 	p.node = OpenFloating(Anchor, Offset, Pivot, Config, Style, Direction, loc)
+	pop := Spring(f32(1), Stiffness = 400, Damping = 26, From = f32(0), Element = p.node)
+	alpha := Animate(f32(1), 0.15, .OutQuad, From = f32(0), Element = p.node)
+	if abs(1 - pop) > 1e-4 || alpha < 0.9999 {
+		scale := 0.90 + 0.10 * pop
+		SetTransform(p.node, Offset = {0, (1 - pop) * -10}, Scale = {scale, scale}, Origin = {0.5, 0}, Opacity = alpha)
+	}
 	return true
 }
 

@@ -130,11 +130,12 @@ Node :: struct {
 	config:       ContainerConfig,
 	style:        BoxStyle,
 	bar:          u32,
+	transform:    u32, // 1-based index into state.transforms, 0 means none
 	direction:    Direction,
 	floating:     bool,
+	strips:       bit_set[ScrollAxis],
 	base:         Vec2,
 	content_size: Vec2,
-	strips:       bit_set[ScrollAxis],
 	rect:         Rect,
 	clip:         Rect,
 	content:      Content,

@@ -108,10 +108,12 @@ State :: struct {
 	nodes:        [dynamic]Node,
 	scopes:       [dynamic]Scope,
 	floats:       [dynamic]Float,
+	transforms:   [dynamic]NodeTransform,
 	popups:       [dynamic]PopupEntry,
 	flexes:       [dynamic]Flex,
 	bars:         [dynamic]ScrollbarStyle,
 	user_data:    [dynamic]u8,
+	animating:    bool,
 }
 
 @(private)
@@ -168,6 +170,7 @@ FrameCount :: proc() -> u32 {
 // root node sized to the viewport. Must be paired with End.
 Begin :: proc() {
 	state.frame += 1
+	state.animating = false
 	event_begin()
 	scrollbar_update()
 	focus_begin()
@@ -175,6 +178,7 @@ Begin :: proc() {
 	clear(&state.nodes)
 	clear(&state.scopes)
 	clear(&state.floats)
+	clear(&state.transforms)
 	clear(&state.bars)
 	clear(&state.user_data)
 	label_purge()
@@ -570,7 +574,7 @@ ROOT_SEED :: ElementId(0x9e3779b9)
 
 // site_id folds a call site into the id space: the file, the line and the column. The file enters
 // by the address of its path, so two files that share a line still differ.
-@(private="file")
+@(private)
 site_id :: #force_inline proc "contextless" (loc: runtime.Source_Code_Location) -> u32 {
 	h := u32(uintptr(raw_data(loc.file_path))) ~ u32(loc.line) * 0x9E3779B1 ~ u32(loc.column) * 0x85EBCA77
 	if h == 0 do h = 1
@@ -579,7 +583,7 @@ site_id :: #force_inline proc "contextless" (loc: runtime.Source_Code_Location) 
 
 // id_mix folds `n` into `seed` to derive a child's id. It is a 32-bit avalanche hash, so
 // neighbouring positions land far apart, and never returns 0 (0 means the last element).
-@(private="file")
+@(private)
 id_mix :: #force_inline proc(seed: ElementId, n: u32) -> ElementId {
 	h := u32(seed) ~ n
 	h ~= h >> 16

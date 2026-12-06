@@ -126,15 +126,14 @@ Corners :: #force_inline proc "contextless" (All: f32) -> CornerRadius {
 	return {TopLeft = All, TopRight = All, BottomRight = All, BottomLeft = All}
 }
 
-// blend returns the mix of `A` and `B` at `T`, where 0 is `A` and 1 is `B`.
-@(private)
-blend :: #force_inline proc(A, B: Color, T: f32) -> Color {
+// Blend returns the mix of `A` and `B` at `T`, where 0 is `A` and 1 is `B`.
+Blend :: #force_inline proc(A, B: Color, T: f32) -> Color {
 	t := clamp(T, 0, 1)
 	return {
-		u8(f32(A.r) + (f32(B.r) - f32(A.r)) * t),
-		u8(f32(A.g) + (f32(B.g) - f32(A.g)) * t),
-		u8(f32(A.b) + (f32(B.b) - f32(A.b)) * t),
-		u8(f32(A.a) + (f32(B.a) - f32(A.a)) * t),
+		u8(f32(A.r) + (f32(B.r) - f32(A.r)) * t + 0.5),
+		u8(f32(A.g) + (f32(B.g) - f32(A.g)) * t + 0.5),
+		u8(f32(A.b) + (f32(B.b) - f32(A.b)) * t + 0.5),
+		u8(f32(A.a) + (f32(B.a) - f32(A.a)) * t + 0.5),
 	}
 }
 
@@ -146,7 +145,7 @@ gradient_at :: proc(P: Vec2, Rect: Rect, TopLeft, TopRight, BottomRight, BottomL
 	if Rect.w != 0 do u = (P.x - Rect.x) / Rect.w
 	if Rect.h != 0 do v = (P.y - Rect.y) / Rect.h
 
-	return blend(blend(TopLeft, TopRight, u), blend(BottomLeft, BottomRight, u), v)
+	return Blend(Blend(TopLeft, TopRight, u), Blend(BottomLeft, BottomRight, u), v)
 }
 
 // hsv_channel returns one channel of the HSV color: `N` picks both the channel (5 red, 3
