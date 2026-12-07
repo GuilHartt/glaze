@@ -2,6 +2,7 @@ package plot
 
 import "core:math"
 import "core:strings"
+import cv "../canvas"
 import ui "../ui"
 
 // PlotFlag turns built-in plot features on or off.
@@ -65,18 +66,13 @@ LegendHit :: struct {
 // PlotState is the persistent per-plot state kept across frames via ui.Storage.
 @(private)
 PlotState :: struct {
-	Initialized:   bool,
-	X, Y:          Range,
-	Panning:       bool,
-	PanStartMouse: ui.Vec2,
-	PanStartX:     Range,
-	PanStartY:     Range,
-	Selecting:     bool,
-	SelectStart:   ui.Vec2,
-	SelectEnd:     ui.Vec2,
-	LegendRect:    ui.Rect,
-	LegendHits:    [dynamic]LegendHit,
-	Hidden:        map[string]bool,
+	Initialized: bool,
+	X, Y:        cv.Range,
+	Pan:         cv.PanState,
+	Box:         cv.BoxSelectState,
+	LegendRect:  ui.Rect,
+	LegendHits:  [dynamic]LegendHit,
+	Hidden:      map[string]bool,
 }
 
 @(private)
@@ -218,26 +214,26 @@ IsPlotHovered :: proc() -> bool {
 PlotMousePos :: proc() -> [2]f64 {
 	if active_plot < 0 do return {}
 	f := &frame_plots[active_plot]
-	return to_plot(plot_transform(f, ui.ElementRect(f.Id)), ui.MousePos())
+	return cv.ToWorld(plot_transform(f, ui.ElementRect(f.Id)), ui.MousePos())
 }
 
 // PlotToPixels converts a data point (X, Y) in the active plot to screen coordinates.
 PlotToPixels :: proc(X, Y: f64) -> ui.Vec2 {
 	if active_plot < 0 do return {}
 	f := &frame_plots[active_plot]
-	return to_pixels(plot_transform(f, ui.ElementRect(f.Id)), X, Y)
+	return cv.ToPixels(plot_transform(f, ui.ElementRect(f.Id)), X, Y)
 }
 
 // PixelsToPlot converts a screen position to data coordinates (x, y) in the active plot.
 PixelsToPlot :: proc(Pos: ui.Vec2) -> [2]f64 {
 	if active_plot < 0 do return {}
 	f := &frame_plots[active_plot]
-	return to_plot(plot_transform(f, ui.ElementRect(f.Id)), Pos)
+	return cv.ToWorld(plot_transform(f, ui.ElementRect(f.Id)), Pos)
 }
 
-// plot_transform builds the current PlotTransform for `f` inside its outer `OuterRect`.
+// plot_transform builds the current canvas.Transform for `f` inside its outer `OuterRect`.
 @(private)
-plot_transform :: proc(f: ^PlotFrame, OuterRect: ui.Rect) -> PlotTransform {
+plot_transform :: proc(f: ^PlotFrame, OuterRect: ui.Rect) -> cv.Transform {
 	return {
 		Rect    = compute_plot_rect(OuterRect, f.Title, f.Config, &f.Style),
 		X       = f.State.X,
@@ -326,71 +322,42 @@ handle_plot_input :: proc(f: ^PlotFrame) {
 	// Double-click resets the view to fit all visible series.
 	if over_plot && !over_legend && ui.DoubleClicked(f.Id, .Left) {
 		f.ForceFit = true
-		s.Panning = false
+		s.Pan.Active = false
 		return
 	}
 
 	// Pan with left mouse drag.
 	if .NoPan not_in f.Config.Flags {
 		if over_plot && !over_legend && ui.MousePressed(.Left) && ui.Pressed(f.Id, .Left) {
-			s.Panning = true
-			s.PanStartMouse = mouse
-			s.PanStartX = s.X
-			s.PanStartY = s.Y
+			cv.BeginPan(&s.Pan, mouse, s.X, s.Y)
 		}
-		if s.Panning && ui.MouseDown(.Left) {
-			delta := mouse - s.PanStartMouse
-			dx := f64(delta.x) / f64(max(t.Rect.w, 1)) * range_span(s.PanStartX)
-			dy := f64(delta.y) / f64(max(t.Rect.h, 1)) * range_span(s.PanStartY)
-			if t.XInvert do dx = -dx
-			if t.YInvert do dy = -dy
-
-			if .LockMin not_in f.Config.X.Flags && .LockMax not_in f.Config.X.Flags {
-				s.X = {s.PanStartX.Min - dx, s.PanStartX.Max - dx}
-			}
-			if .LockMin not_in f.Config.Y.Flags && .LockMax not_in f.Config.Y.Flags {
-				s.Y = {s.PanStartY.Min + dy, s.PanStartY.Max + dy}
-			}
-		} else if !ui.MouseDown(.Left) {
-			s.Panning = false
-		}
+		lock_x := .LockMin in f.Config.X.Flags || .LockMax in f.Config.X.Flags
+		lock_y := .LockMin in f.Config.Y.Flags || .LockMax in f.Config.Y.Flags
+		cv.UpdatePan(&s.Pan, t, &s.X, &s.Y, mouse, ui.MouseDown(.Left), lock_x, lock_y)
 	}
 
 	// Zoom around the cursor with mouse wheel.
 	if .NoZoom not_in f.Config.Flags && over_plot && !over_legend {
 		if wheel := ui.MouseWheel().y; wheel != 0 {
-			anchor := to_plot(t, mouse)
+			anchor := cv.ToWorld(t, mouse)
 			factor := math.pow(0.88, f64(wheel))
-			if .LockMin not_in f.Config.X.Flags do s.X.Min = anchor.x + (s.X.Min - anchor.x) * factor
-			if .LockMax not_in f.Config.X.Flags do s.X.Max = anchor.x + (s.X.Max - anchor.x) * factor
-			if .LockMin not_in f.Config.Y.Flags do s.Y.Min = anchor.y + (s.Y.Min - anchor.y) * factor
-			if .LockMax not_in f.Config.Y.Flags do s.Y.Max = anchor.y + (s.Y.Max - anchor.y) * factor
+			cv.ZoomRange(&s.X, anchor.x, factor, .LockMin in f.Config.X.Flags, .LockMax in f.Config.X.Flags)
+			cv.ZoomRange(&s.Y, anchor.y, factor, .LockMin in f.Config.Y.Flags, .LockMax in f.Config.Y.Flags)
 		}
 	}
 
 	// Box-zoom with right mouse drag.
 	if .NoBoxSelect not_in f.Config.Flags {
 		if over_plot && !over_legend && ui.MousePressed(.Right) {
-			s.Selecting = true
-			s.SelectStart = mouse
-			s.SelectEnd = mouse
+			cv.BeginBoxSelect(&s.Box, mouse)
 		}
-		if s.Selecting {
-			s.SelectEnd = {
-				clamp(mouse.x, t.Rect.x, t.Rect.x + t.Rect.w),
-				clamp(mouse.y, t.Rect.y, t.Rect.y + t.Rect.h),
-			}
-			if !ui.MouseDown(.Right) {
-				s.Selecting = false
-				if abs(s.SelectEnd.x - s.SelectStart.x) > 8 && abs(s.SelectEnd.y - s.SelectStart.y) > 8 {
-					p0 := to_plot(t, s.SelectStart)
-					p1 := to_plot(t, s.SelectEnd)
-					if .LockMin not_in f.Config.X.Flags do s.X.Min = min(p0.x, p1.x)
-					if .LockMax not_in f.Config.X.Flags do s.X.Max = max(p0.x, p1.x)
-					if .LockMin not_in f.Config.Y.Flags do s.Y.Min = min(p0.y, p1.y)
-					if .LockMax not_in f.Config.Y.Flags do s.Y.Max = max(p0.y, p1.y)
-				}
-			}
+		if box, committed := cv.UpdateBoxSelect(&s.Box, mouse, ui.MouseDown(.Right), t.Rect, MinSize = 8, BothAxes = true); committed {
+			p0 := cv.ToWorld(t, {box.x, box.y})
+			p1 := cv.ToWorld(t, {box.x + box.w, box.y + box.h})
+			if .LockMin not_in f.Config.X.Flags do s.X.Min = min(p0.x, p1.x)
+			if .LockMax not_in f.Config.X.Flags do s.X.Max = max(p0.x, p1.x)
+			if .LockMin not_in f.Config.Y.Flags do s.Y.Min = min(p0.y, p1.y)
+			if .LockMax not_in f.Config.Y.Flags do s.Y.Max = max(p0.y, p1.y)
 		}
 	}
 }
@@ -403,10 +370,10 @@ finalize_plot_limits :: proc(f: ^PlotFrame) {
 	fit_y := !s.Initialized || f.ForceFit || .AutoFit in f.Config.Y.Flags
 
 	if fit_x {
-		s.X = fit_range(f.DataXMin, f.DataXMax, 0.04) if f.HasBounds else Range{0, 1}
+		s.X = cv.FitRange(f.DataXMin, f.DataXMax, 0.04) if f.HasBounds else cv.Range{0, 1}
 	}
 	if fit_y {
-		s.Y = fit_range(f.DataYMin, f.DataYMax, 0.08) if f.HasBounds else Range{0, 1}
+		s.Y = cv.FitRange(f.DataYMin, f.DataYMax, 0.08) if f.HasBounds else cv.Range{0, 1}
 	}
 
 	// Explicit Min/Max from config apply on initial fit or whenever locked.
@@ -419,8 +386,8 @@ finalize_plot_limits :: proc(f: ^PlotFrame) {
 	if .Equal in f.Config.Flags {
 		rect := compute_plot_rect(ui.ElementRect(f.Id), f.Title, f.Config, &f.Style)
 		if rect.w > 1 && rect.h > 1 {
-			x_per_px := range_span(s.X) / f64(rect.w)
-			y_per_px := range_span(s.Y) / f64(rect.h)
+			x_per_px := cv.Span(s.X) / f64(rect.w)
+			y_per_px := cv.Span(s.Y) / f64(rect.h)
 			if x_per_px > y_per_px {
 				half := x_per_px * f64(rect.h) * 0.5
 				mid := (s.Y.Min + s.Y.Max) * 0.5

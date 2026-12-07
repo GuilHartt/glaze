@@ -2,6 +2,7 @@ package plot
 
 import "core:fmt"
 import "core:strings"
+import cv "../canvas"
 import ui "../ui"
 
 // Scratch buffer reused by draw_plot for projected screen points so rendering allocates nothing per frame.
@@ -43,27 +44,18 @@ draw_plot :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 	}
 
 	// 5. Box-zoom selection overlay
-	if f.State.Selecting {
-		x0 := min(f.State.SelectStart.x, f.State.SelectEnd.x)
-		y0 := min(f.State.SelectStart.y, f.State.SelectEnd.y)
-		x1 := max(f.State.SelectStart.x, f.State.SelectEnd.x)
-		y1 := max(f.State.SelectStart.y, f.State.SelectEnd.y)
-		sel := ui.Rect{x0, y0, x1 - x0, y1 - y0}
-		ui.AddRectFilled(sel, style.Selection)
-		ui.AddRectStroke(sel, with_alpha(style.Selection, 200), 1)
-	}
+	cv.DrawBoxSelect(f.State.Box, style.Selection, with_alpha(style.Selection, 200), MinSize = 0)
 
 	// 6. Crosshairs
 	mouse := ui.MousePos()
 	hovered := ui.Hovered(Element) && ui.RectContains(area, mouse)
 	if hovered && .Crosshairs in f.Config.Flags {
-		ui.AddLine({area.x, mouse.y}, {area.x + area.w, mouse.y}, style.Crosshair, 1)
-		ui.AddLine({mouse.x, area.y}, {mouse.x, area.y + area.h}, style.Crosshair, 1)
+		cv.DrawCrosshair(area, mouse, style.Crosshair)
 	}
 
 	// 7. Hover coordinate readout
 	if hovered && .NoMouseText not_in f.Config.Flags {
-		pos := to_plot(t, mouse)
+		pos := cv.ToWorld(t, mouse)
 		buf: [64]u8
 		txt := fmt.bprintf(buf[:], "%.2f, %.2f", pos.x, pos.y)
 		sz := ui.MeasureText(txt, style.Font, style.FontSize - 1)
@@ -90,53 +82,22 @@ draw_plot :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 }
 
 @(private="file")
-draw_axes_and_grid :: proc(Outer: ui.Rect, f: ^PlotFrame, t: PlotTransform) {
+draw_axes_and_grid :: proc(Outer: ui.Rect, f: ^PlotFrame, t: cv.Transform) {
 	style := &f.Style
 	area := t.Rect
-	buf: [64]u8
 
-	// Vertical grid lines + X ticks
-	if .NoGrid not_in f.Config.X.Flags || .NoTicks not_in f.Config.X.Flags {
-		target := max(int(area.w / 85), 2)
-		step := nice_step(range_span(t.X), target)
-		v := first_tick(t.X.Min, step)
-		for iter := 0; v <= t.X.Max + step * 1e-6 && iter < 64; iter += 1 {
-			px := to_pixels(t, v, t.Y.Min).x
-			if px >= area.x - 0.5 && px <= area.x + area.w + 0.5 {
-				if .NoGrid not_in f.Config.X.Flags && px > area.x + 1 && px < area.x + area.w - 1 {
-					ui.AddLine({px, area.y}, {px, area.y + area.h}, style.Grid, 1)
-				}
-				if .NoTicks not_in f.Config.X.Flags {
-					txt := format_tick(buf[:], v, step)
-					sz := ui.MeasureText(txt, style.Font, style.FontSize)
-					tx := clamp(px - sz.x * 0.5, area.x, area.x + area.w - sz.x)
-					ui.AddText({tx, area.y + area.h + 5}, txt, style.AxisText, style.Font, style.FontSize)
-				}
-			}
-			v += step
-		}
-	}
-
-	// Horizontal grid lines + Y ticks
-	if .NoGrid not_in f.Config.Y.Flags || .NoTicks not_in f.Config.Y.Flags {
-		target := max(int(area.h / 45), 2)
-		step := nice_step(range_span(t.Y), target)
-		v := first_tick(t.Y.Min, step)
-		for iter := 0; v <= t.Y.Max + step * 1e-6 && iter < 64; iter += 1 {
-			py := to_pixels(t, t.X.Min, v).y
-			if py >= area.y - 0.5 && py <= area.y + area.h + 0.5 {
-				if .NoGrid not_in f.Config.Y.Flags && py > area.y + 1 && py < area.y + area.h - 1 {
-					ui.AddLine({area.x, py}, {area.x + area.w, py}, style.Grid, 1)
-				}
-				if .NoTicks not_in f.Config.Y.Flags {
-					txt := format_tick(buf[:], v, step)
-					sz := ui.MeasureText(txt, style.Font, style.FontSize)
-					ui.AddText({area.x - sz.x - 8, py - sz.y * 0.5}, txt, style.AxisText, style.Font, style.FontSize)
-				}
-			}
-			v += step
-		}
-	}
+	cv.DrawGrid(t, {
+		GridColor    = style.Grid,
+		TextColor    = style.AxisText,
+		Font         = style.Font,
+		FontSize     = style.FontSize,
+		ShowGridX    = .NoGrid not_in f.Config.X.Flags,
+		ShowGridY    = .NoGrid not_in f.Config.Y.Flags,
+		ShowTicksX   = .NoTicks not_in f.Config.X.Flags,
+		ShowTicksY   = .NoTicks not_in f.Config.Y.Flags,
+		TickSpacingX = 85,
+		TickSpacingY = 45,
+	})
 
 	// X axis label
 	if f.Config.X.Label != "" && .NoLabel not_in f.Config.X.Flags {
@@ -155,7 +116,7 @@ draw_axes_and_grid :: proc(Outer: ui.Rect, f: ^PlotFrame, t: PlotTransform) {
 }
 
 @(private="file")
-draw_series :: proc(s: ^PlotSeries, t: PlotTransform) {
+draw_series :: proc(s: ^PlotSeries, t: cv.Transform) {
 	pts := frame_points[s.PointStart : s.PointStart + s.PointCount]
 
 	switch s.Kind {
@@ -163,7 +124,7 @@ draw_series :: proc(s: ^PlotSeries, t: PlotTransform) {
 		if len(pts) == 0 do return
 		clear(&screen_pts)
 		reserve(&screen_pts, len(pts))
-		for p in pts do append(&screen_pts, to_pixels(t, p.x, p.y))
+		for p in pts do append(&screen_pts, cv.ToPixels(t, p.x, p.y))
 		if len(screen_pts) >= 2 {
 			ui.AddPolygonStroke(screen_pts[:], s.Color, s.Thickness, Closed = false)
 		}
@@ -173,13 +134,13 @@ draw_series :: proc(s: ^PlotSeries, t: PlotTransform) {
 
 	case .Shaded:
 		if len(pts) < 2 do return
-		ref_y := to_pixels(t, t.X.Min, s.Ref).y
+		ref_y := cv.ToPixels(t, t.X.Min, s.Ref).y
 		top_col := with_alpha(s.Color, s.FillAlpha)
 		bot_col := with_alpha(s.Color, 0)
 		ui.PushAntialias(false)
 		for i in 0 ..< len(pts) - 1 {
-			p0 := to_pixels(t, pts[i].x, pts[i].y)
-			p1 := to_pixels(t, pts[i + 1].x, pts[i + 1].y)
+			p0 := cv.ToPixels(t, pts[i].x, pts[i].y)
+			p1 := cv.ToPixels(t, pts[i + 1].x, pts[i + 1].y)
 			quad := [4]ui.Vec2{p0, p1, {p1.x, ref_y}, {p0.x, ref_y}}
 			ui.AddPolygonGradient(quad[:], {top_col, top_col, bot_col, bot_col})
 		}
@@ -187,17 +148,17 @@ draw_series :: proc(s: ^PlotSeries, t: PlotTransform) {
 
 	case .Scatter:
 		for p in pts {
-			draw_marker(to_pixels(t, p.x, p.y), s.Marker, s.MarkerSize, s.Color)
+			draw_marker(cv.ToPixels(t, p.x, p.y), s.Marker, s.MarkerSize, s.Color)
 		}
 
 	case .Bars:
-		base_y := to_pixels(t, t.X.Min, 0).y
+		base_y := cv.ToPixels(t, t.X.Min, 0).y
 		fill := with_alpha(s.Color, s.FillAlpha)
 		half := s.BarWidth * 0.5
 		for p in pts {
-			x0 := to_pixels(t, p.x - half, 0).x
-			x1 := to_pixels(t, p.x + half, 0).x
-			py := to_pixels(t, p.x, p.y).y
+			x0 := cv.ToPixels(t, p.x - half, 0).x
+			x1 := cv.ToPixels(t, p.x + half, 0).x
+			py := cv.ToPixels(t, p.x, p.y).y
 			rx := min(x0, x1)
 			rw := max(abs(x1 - x0), 1)
 			ry := min(py, base_y)
@@ -208,11 +169,11 @@ draw_series :: proc(s: ^PlotSeries, t: PlotTransform) {
 		}
 
 	case .HLine:
-		py := to_pixels(t, t.X.Min, s.Ref).y
+		py := cv.ToPixels(t, t.X.Min, s.Ref).y
 		ui.AddLine({t.Rect.x, py}, {t.Rect.x + t.Rect.w, py}, s.Color, s.Thickness)
 
 	case .VLine:
-		px := to_pixels(t, s.Ref, t.Y.Min).x
+		px := cv.ToPixels(t, s.Ref, t.Y.Min).x
 		ui.AddLine({px, t.Rect.y}, {px, t.Rect.y + t.Rect.h}, s.Color, s.Thickness)
 	}
 }
