@@ -50,32 +50,50 @@ Glaze is an immediate-mode UI library for Odin with zero platform dependencies. 
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img alt="Color picker and popups" src="docs/images/color-picker.png" width="100%"><br>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Color picker and popups" src="docs/images/color-picker.png" width="100%">
+    </td>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Controls, sliders, toggles and dropdowns" src="docs/images/controls.png" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Color picker & popups.</strong> HSV square, hue and alpha rails, RGBA/HSV/Hex inputs, and swatches.</sub>
     </td>
-    <td align="center" width="50%">
-      <img alt="Controls, sliders, toggles and dropdowns" src="docs/images/controls.png" width="100%"><br>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Controls & scrubbers.</strong> Buttons, icon buttons, horizontal and vertical sliders, number scrubbers, switches, radios, and dropdowns.</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" width="50%">
-      <img alt="Text inputs and multi-line editor" src="docs/images/text-input.png" width="100%"><br>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Text inputs and multi-line editor" src="docs/images/text-input.png" width="100%">
+    </td>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Scrollable tab bars and inspector views" src="docs/images/tabs.png" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Text input & editor.</strong> Input filters, password masks, read-only and disabled states, word wrap, selection, and scrolling.</sub>
     </td>
-    <td align="center" width="50%">
-      <img alt="Scrollable tab bars and inspector views" src="docs/images/tabs.png" width="100%"><br>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Tab bars.</strong> Scrollable strips, paging arrows, close buttons, drag reordering, and keyboard cycling.</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" width="50%">
-      <img alt="Tree views with guidelines and embedded controls" src="docs/images/tree.png" width="100%"><br>
-      <sub><strong>Tree views.</strong> Collapsible hierarchies, curved guidelines, custom leaf rows, and embedded controls.</sub>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Tree views with guidelines and embedded controls" src="docs/images/tree.png" width="100%">
     </td>
-    <td align="center" width="50%">
-      <img alt="Engine menu bar with nested submenus" src="docs/images/menu.png" width="100%"><br>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Engine menu bar with nested submenus" src="docs/images/menu.png" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <sub><strong>Tree views.</strong> Collapsible hierarchies, curved guidelines, custom leaf items, and embedded controls.</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Menus & tooltips.</strong> Engine-style menu bars, multi-level cascading submenus, shortcuts, checkboxes, and tooltips.</sub>
     </td>
   </tr>
@@ -192,6 +210,25 @@ Lato Regular and 594 Lucide icons (`ui/fonts/Lucide-ISC.txt`) are embedded and m
 - **Icons:** render standalone icon leaves with `ui.Glyph(.Sparkles, ...)` or inline inside strings with `ui.IconText(.Check)`.
 - **Text wrapping & truncation:** `LabelStyle` supports `WrapMode` (`None`, `Word`), horizontal `TextAlign` (`Left`, `Center`, `Right`, `Justify`), `VerticalAlign` (`Top`, `Center`, `Bottom`), `MaxLines` truncation, and `Ellipsis` (`…`). Measured line layouts are cached across frames and purged automatically. Low-level helpers `MeasureText`, `WrapText`, and `MeasureTextWrapped` are exposed for custom widgets.
 
+<table>
+  <tr>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Typography scale, inline icons, word-wrap alignment, and ellipsis truncation" src="docs/images/typography.png" width="100%">
+    </td>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Scrollable Lucide icon browser and glyph inspector" src="docs/images/icon-browser.png" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <sub><strong>Typography & wrapping.</strong> Type scale, inline <code>ui.IconText</code> pills, <code>Left</code>/<code>Center</code>/<code>Right</code>/<code>Justify</code> word wrap, and <code>MaxLines</code> ellipsis truncation.</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <sub><strong>Embedded icon browser.</strong> All 594 Lucide glyphs merged into one atlas with live Unicode codepoint and multi-size glyph inspection.</sub>
+    </td>
+  </tr>
+</table>
+
 ```odin
 ui.Label(description, {Width = ui.Fill()}, {
 	Wrap      = .Word,
@@ -209,12 +246,18 @@ For custom visuals, `ui.Custom` runs a draw callback once layout resolves, copyi
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img alt="Custom vector arcs, rings, and telemetry curves" src="docs/images/custom-gauges.png" width="100%"><br>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Custom vector arcs, rings, and telemetry curves" src="docs/images/custom-gauges.png" width="100%">
+    </td>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Per-corner radii and multi-stop gradient shapes" src="docs/images/custom-primitives.png" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Arcs & telemetry.</strong> Concentric rings, progress gauges, shaded polylines, and custom markers.</sub>
     </td>
-    <td align="center" width="50%">
-      <img alt="Per-corner radii and multi-stop gradient shapes" src="docs/images/custom-primitives.png" width="100%"><br>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Gradients & shapes.</strong> Independent corner radii, 4-corner gradients, regular polygons, circles, and strokes.</sub>
     </td>
   </tr>
@@ -241,16 +284,22 @@ Immediate-mode animations store their state in `ui.Storage` keyed by element and
 
 - **Primitives:** `ui.Animate` (timed tweens over `f32`, `Vec2`, `Color`, and `BoxStyle` with `Ease` curves `OutCubic`, `InOutCubic`, `OutQuad`, `OutExpo`, `Linear`, `OutBack`), `ui.Smooth` (frame-rate-independent exponential damp over `f32`, `Vec2`, `Color`), and `ui.Spring` (substepped damped harmonic spring over `f32`, `Vec2`). Utilities `ui.EaseValue`, `ui.Blend`, and `ui.Animating()` (for throttling idle frames) are also exposed.
 - **Paint-only transforms:** `ui.SetTransform` applies `Offset`, `Scale` (around normalized `Origin`), and `Opacity` to an element and its subtree at draw time without affecting layout or hit testing. Stored in an O(1) sparse side array so untouched nodes pay zero memory overhead.
-- **Reduced motion:** call `ui.SetReduceMotion(true)` (also exposed as `widgets.SetReduceMotion`) to snap all animations immediately without allocating state.
+- **Reduced motion:** call `ui.SetReduceMotion(true)` to snap all animations immediately without allocating state.
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img alt="Live Glaze Spring segmented control and macOS-style dock magnification" src="docs/images/anim-spring.webp" width="100%"><br>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Live Glaze Spring segmented control and macOS-style dock magnification" src="docs/images/anim-spring.webp" width="100%">
+    </td>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Live Glaze Spotlight-style command palette with spring highlight" src="docs/images/anim-palette.webp" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Springs & dock wave.</strong> Elastic segmented pill and spring-magnified dock icons anchored at their base via <code>ui.Spring</code> and <code>ui.SetTransform</code>.</sub>
     </td>
-    <td align="center" width="50%">
-      <img alt="Live Glaze Spotlight-style command palette with spring highlight" src="docs/images/anim-palette.webp" width="100%"><br>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Command palette.</strong> Modal entrance with <code>Offset</code>, <code>Scale</code>, and <code>Opacity</code> transforms paired with a spring-driven selection bar.</sub>
     </td>
   </tr>
@@ -283,7 +332,7 @@ The `widgets/` package is built strictly on top of `ui/` and uses `ui/` animatio
 | **Values** | `HSlider`, `VSlider`, `NumberInput` (generic numeric, drag scrub, bounds, decimals, `Prefix`/`Suffix`) | [`examples/slider`](examples/slider/main.odin) |
 | **Color** | `ColorField` (popup), `ColorPicker` (modular `ColorParts`: HSV square, hue/alpha rails, RGBA/HSV/Hex), `Swatch` | [`examples/color`](examples/color/main.odin) |
 | **Text** | `TextInput` (`FilterDigits`, `FilterDecimal`, `FilterHexadecimal`, `FilterUppercase`, `Mask`, `MaxChars`, `ReadOnly`), `TextEdit` (multi-line, wrap, Tab indent, selection, scroll) | [`text`](examples/text/main.odin) · [`textinput`](examples/textinput/main.odin) |
-| **Navigation & Layout** | `TabBar` (`TabClose`, `TabArrows`, `TabEdge`, `TabIndicator`, drag `Reorder`, `TabBarResult`, `Ctrl+Tab`), `TreeNode` / `TreeLeaf` / `TreeLeafRow` (`TreeFlags`: `DefaultOpen`, `OpenOnArrow`, `OpenOnDoubleClick`, `NoArrow`, `Bullet`, `Lines`, `Selected`, `Framed`, `Leaf`), `Tooltip` / `TooltipBox` (`TooltipPlacement`, delay, warm re-hover, `AllowDisabled`), `HSeparator`, `VSeparator` | [`tabbar`](examples/tabbar/main.odin) · [`tree`](examples/tree/main.odin) · [`buttons`](examples/buttons/main.odin) |
+| **Navigation & Layout** | `TabBar` (`TabClose`, `TabArrows`, `TabEdge`, `TabIndicator`, drag `Reorder`, `TabBarResult`, `Ctrl+Tab`), `TreeNode` / `TreeLeaf` / `TreeItem` (`TreeFlags`: `DefaultOpen`, `OpenOnArrow`, `OpenOnDoubleClick`, `NoArrow`, `Bullet`, `Lines`, `Selected`, `Framed`, `Leaf`), `Tooltip` / `TooltipBox` (`TooltipPlacement`, delay, warm re-hover, `AllowDisabled`), `HSeparator`, `VSeparator` | [`tabbar`](examples/tabbar/main.odin) · [`tree`](examples/tree/main.odin) · [`buttons`](examples/buttons/main.odin) |
 
 ```odin
 theme := widgets.DefaultTheme()
@@ -301,12 +350,18 @@ The `plot/` package is built strictly on top of `ui/` with no dependency on `wid
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img alt="Cartesian line, shaded, and bar plots" src="docs/images/plot-cartesian.png" width="100%"><br>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Cartesian line, shaded, and bar plots" src="docs/images/plot-cartesian.png" width="100%">
+    </td>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Donut pie chart and multi-series radar chart" src="docs/images/plot-radial.png" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Cartesian plots.</strong> Live rolling lines, shaded areas, bar charts, reference lines, pan/zoom, and box-zoom.</sub>
     </td>
-    <td align="center" width="50%">
-      <img alt="Donut pie chart and multi-series radar chart" src="docs/images/plot-radial.png" width="100%"><br>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Pie, Donut & Radar.</strong> Proportional slices with hover pop-out and N-axis spider charts with clickable legends.</sub>
     </td>
   </tr>
@@ -337,17 +392,23 @@ odin run examples/plot
 
 The `extensions/` package houses higher-level editor tools built on top of `ui/` (and optional `widgets/` popups).
 
-- **Curve Editor (`CurveEditor`, `MultiCurveEditor`):** interactive cubic Bézier curve editor for easing curves, animation channels, audio envelopes, and particle tracks. Supports five `TangentMode` options (`Auto`, `Aligned`, `Free`, `Linear`, `Step`), `CurvePreset` shapes (`Linear`, `EaseIn`, `EaseOut`, `EaseInOut`, `SmoothStep`, `Bell`, `Bounce`), single and multi-point selection (Shift+click and marquee box-select), double-click insertion, Delete removal, `Alt` handle breaking, grid snapping, middle/right pan, cursor-anchored wheel zoom, clickable multi-channel legends, optional `Playhead` scrubbing, and a pure `contextless` `Evaluate` procedure safe for game/simulation loops.
+- **Curve Editor (`CurveEditor`, `MultiCurveEditor`):** interactive cubic Bézier curve editor for easing curves, animation channels, audio envelopes, and particle tracks. Supports five `TangentMode` options (`Auto`, `Aligned`, `Free`, `Linear`, `Step`), `CurvePreset` shapes (`Linear`, `EaseIn`, `EaseOut`, `EaseInOut`, `SmoothStep`, `Bell`, `Bounce`), single and multi-point selection (Shift+click and marquee box-select), double-click insertion, Delete removal, `Alt` handle breaking, grid snapping, middle/right pan, cursor-anchored wheel zoom, clickable multi-channel legends, optional `Playhead` scrubbing, and a pure `contextless` `EvaluateCurve` procedure safe for game/simulation loops.
 - **Gradient Editor (`GradientEditor`):** interactive color ramp editor with transparency checkerboard, `Linear` and `Constant` blend modes, `GradientPreset` ramps (`Grayscale`, `Heat`, `Sunset`, `Ocean`, `Viridis`, `Rainbow`, `AlphaFade`), draggable stops with `Shift` grid snapping, vertical tear-off and `Delete` removal, double-click stop insertion, optional `.ColorPicker` flag to open a color picker popup when double-clicking a stop, keyboard nudge, and pure `contextless` `EvaluateGradient` / `SampleGradient` procedures for game loops and 1D LUT textures.
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img alt="Glaze cubic Bézier curve editor" src="docs/images/curve-editor.png" width="100%"><br>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Glaze cubic Bézier curve editor" src="docs/images/curve-editor.png" width="100%">
+    </td>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Glaze gradient ramp editor" src="docs/images/gradient-editor.png" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Curve editor.</strong> Multi-channel cubic Bézier curves, tangent handles, clickable legend, playhead scrubbing, and live evaluation.</sub>
     </td>
-    <td align="center" width="50%">
-      <img alt="Glaze gradient ramp editor" src="docs/images/gradient-editor.png" width="100%"><br>
+    <td align="center" valign="top" width="50%">
       <sub><strong>Gradient editor.</strong> Interactive color stops, transparency checkerboard, double-click color picker popup, and 1D LUT sampling.</sub>
     </td>
   </tr>
@@ -360,7 +421,7 @@ ext.CurveEditor(&points, {
 	MinY     = 0, MaxY = 1,
 	Playhead = &playhead,
 })
-value := ext.Evaluate(points[:], playhead)
+value := ext.EvaluateCurve(points[:], playhead)
 
 ext.GradientEditor(&stops, {Blend = .Linear, Flags = {.ColorPicker}}, Result = &grad_res)
 color := ext.EvaluateGradient(stops[:], 0.5)
