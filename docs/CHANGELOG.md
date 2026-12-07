@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.11.1] - 2026-12-07
+
+### Added
+
+* `Direction` parameter on `widgets.TooltipBox` (defaulting to `.Column`) and `widgets.TreeItem` (defaulting to `.Row`)
+* `canvas.ReadoutStyle` struct for `canvas.DrawReadout`
+* Retina 2x macOS-style typography specimen and Lucide icon browser screenshots in `README.md`
+
+### Changed
+
+* renamed `widgets.TreeLeafRow` to `widgets.TreeItem` with configurable `.Row` or `.Column` child layout while keeping the left tree alignment slot intact
+* `widgets.SetTheme` now accepts `Maybe(Theme) = nil`, restoring `DefaultTheme()` when called with no arguments
+* standardized `Label` parameter to `Text` across `widgets.MenuItem`, `widgets.TreeNode`, and `widgets.TreeLeaf`, and `PascalCase` return names on `widgets.TextInput`, `widgets.TextEdit`, `canvas.UpdateBoxSelect`, and `canvas.HitPlayhead`
+* removed duplicate `widgets.SetReduceMotion` and `widgets.ReduceMotion` aliases in favor of `ui.SetReduceMotion` and `ui.ReduceMotion`
+* renamed `canvas.PlayheadHit` to `canvas.HitPlayhead`, `extensions.ApplyPreset` to `extensions.ApplyCurvePreset`, and `extensions.Evaluate` to `extensions.EvaluateCurve`
+* improved `TreeStyle.LineColor` contrast and thickness in `DefaultTheme` so tree guidelines remain clearly visible against dark panels
+* restructured `README.md` gallery tables into dedicated image rows and caption rows so paired screenshots stay vertically aligned
+
 ## [0.11.0] - 2026-12-06
 
 ### Added
