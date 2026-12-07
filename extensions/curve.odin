@@ -322,7 +322,7 @@ curve_interact :: proc(
 	}
 
 	on_ph_cap, on_ph_line: bool
-	if Config.Playhead != nil do on_ph_cap, on_ph_line = cv.PlayheadHit(Xf, f64(Config.Playhead^), pos)
+	if Config.Playhead != nil do on_ph_cap, on_ph_line = cv.HitPlayhead(Xf, f64(Config.Playhead^), pos)
 
 	if near_canvas && ui.MousePressed(.Left) {
 		if on_ph_cap {
@@ -532,7 +532,7 @@ pick_add_channel :: proc(St: ^curve_state, Channels: []CurveChannel, Xf: cv.Tran
 	best_ci, best_dist := -1, f32(24)
 	for ch, ci in Channels {
 		if ch.Hidden || ch.Points == nil || len(ch.Points^) == 0 do continue
-		if d := abs(Pos.y - to_px(Xf, t, Evaluate(ch.Points^[:], t)).y); d < best_dist do best_dist, best_ci = d, ci
+		if d := abs(Pos.y - to_px(Xf, t, EvaluateCurve(ch.Points^[:], t)).y); d < best_dist do best_dist, best_ci = d, ci
 	}
 	if best_ci >= 0 do return best_ci
 	if St.ActiveChannel >= 0 && St.ActiveChannel < len(Channels) && !Channels[St.ActiveChannel].Hidden && Channels[St.ActiveChannel].Points != nil do return St.ActiveChannel
@@ -603,7 +603,13 @@ draw_curve_editor :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 			cv.DrawCrosshair(rect, p.HoverPos, style.Crosshair)
 		}
 		txt := fmt.tprintf("X: %.2f   Y: %.2f", read_val.x, read_val.y)
-		cv.DrawReadout({rect.x + 10, rect.y + 10}, txt, legend_bg, style.Legend.BorderColor, style.ReadoutText, style.Font, style.FontSize)
+		cv.DrawReadout({rect.x + 10, rect.y + 10}, txt, {
+			Background = legend_bg,
+			Border     = style.Legend.BorderColor,
+			TextColor  = style.ReadoutText,
+			Font       = style.Font,
+			FontSize   = style.FontSize,
+		})
 	}
 
 	cv.DrawBoxSelect(st.Box, style.SelectionFill, style.SelectionEdge)
@@ -660,7 +666,7 @@ draw_curve_overlay :: proc(st: ^curve_state, Channels: []CurveChannel, Xf: cv.Tr
 		if px := to_px(Xf, t, 0).x; px >= c.x - 1 && px <= c.x + c.w + 1 {
 			for ch, ci in Channels {
 				if ch.Hidden || ch.Points == nil || len(ch.Points^) == 0 do continue
-				dot := to_px(Xf, t, Evaluate(ch.Points^[:], t))
+				dot := to_px(Xf, t, EvaluateCurve(ch.Points^[:], t))
 				ui.AddCircleFilled(dot, 4, channel_color(Channels, ci, Style))
 				ui.AddCircleStroke(dot, 4, Style.Playhead, 1.5)
 			}

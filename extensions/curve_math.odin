@@ -29,7 +29,7 @@ CurveChannel :: struct {
 	Hidden: bool,
 }
 
-// CurvePreset names built-in easing and envelope shapes for `ApplyPreset`.
+// CurvePreset names built-in easing and envelope shapes for `ApplyCurvePreset`.
 CurvePreset :: enum u8 {
 	Linear,
 	EaseIn,
@@ -40,8 +40,8 @@ CurvePreset :: enum u8 {
 	Bounce,
 }
 
-// ApplyPreset replaces `Points` with a standard [0..1] curve preset.
-ApplyPreset :: proc(Points: ^[dynamic]CurvePoint, Preset: CurvePreset) {
+// ApplyCurvePreset replaces `Points` with a standard [0..1] curve preset.
+ApplyCurvePreset :: proc(Points: ^[dynamic]CurvePoint, Preset: CurvePreset) {
 	clear(Points)
 	switch Preset {
 	case .Linear:
@@ -225,9 +225,9 @@ eval_segment :: proc "contextless" (A, B: CurvePoint, Time: f32) -> f32 {
 	return inv*inv*inv*p0.y + 3*inv*inv*u*p1.y + 3*inv*u*u*p2.y + u*u*u*p3.y
 }
 
-// Evaluate samples `Points` (assumed sorted by `Time`) at `Time`, clamping outside the endpoints.
+// EvaluateCurve samples `Points` (assumed sorted by `Time`) at `Time`, clamping outside the endpoints.
 // Pure math procedure safe to call in game/simulation loops without an active UI frame.
-Evaluate :: proc "contextless" (Points: []CurvePoint, Time: f32) -> f32 {
+EvaluateCurve :: proc "contextless" (Points: []CurvePoint, Time: f32) -> f32 {
 	n := len(Points)
 	if n == 0 do return 0
 	if n == 1 || Time <= Points[0].Time do return Points[0].Value

@@ -60,7 +60,7 @@ BeginBoxSelect :: proc(B: ^BoxSelectState, Start: ui.Vec2) {
 }
 
 // UpdateBoxSelect updates `B` while `Held` is true; on release it clears `B.Active` and returns
-// the normalized rectangle and `committed = true` when either dimension exceeds `MinSize`.
+// the normalized rectangle and `Committed = true` when either dimension exceeds `MinSize`.
 UpdateBoxSelect :: proc(
 	B:         ^BoxSelectState,
 	Mouse:     ui.Vec2,
@@ -68,7 +68,7 @@ UpdateBoxSelect :: proc(
 	ClampRect: Maybe(ui.Rect) = nil,
 	MinSize:   f32 = 4,
 	BothAxes   := false,
-) -> (rect: ui.Rect, committed: bool) {
+) -> (Rect: ui.Rect, Committed: bool) {
 	if !B.Active do return {}, false
 	end := Mouse
 	if cr, ok := ClampRect.?; ok {
@@ -78,8 +78,8 @@ UpdateBoxSelect :: proc(
 	if Held do return RectFromPoints(B.Start, B.End), false
 
 	B.Active = false
-	rect = RectFromPoints(B.Start, B.End)
-	committed = (rect.w > MinSize && rect.h > MinSize) if BothAxes else (rect.w > MinSize || rect.h > MinSize)
+	Rect = RectFromPoints(B.Start, B.End)
+	Committed = (Rect.w > MinSize && Rect.h > MinSize) if BothAxes else (Rect.w > MinSize || Rect.h > MinSize)
 	return
 }
 
@@ -176,14 +176,26 @@ DrawCrosshair :: proc(Rect: ui.Rect, Pos: ui.Vec2, Color: ui.Color) {
 	ui.AddLine({Rect.x, cy}, {Rect.x + Rect.w, cy}, Color, 1)
 }
 
+// ReadoutStyle configures the floating status pill drawn by `DrawReadout`.
+ReadoutStyle :: struct {
+	Background: ui.Color,
+	Border:     ui.Color,
+	TextColor:  ui.Color,
+	Font:       ui.Font,
+	FontSize:   f32,
+	Pad:        ui.Vec2, // Defaults to {10, 5} when zero.
+	Radius:     f32,     // Defaults to 5 when <= 0.
+}
+
 // DrawReadout paints a rounded coordinate/status pill anchored at `Pos`.
-DrawReadout :: proc(Pos: ui.Vec2, Text: string, Bg, Border, TextColor: ui.Color, Font: ui.Font, FontSize: f32) {
-	ts := ui.MeasureText(Text, Font, FontSize)
-	pad := ui.Vec2{10, 5}
+DrawReadout :: proc(Pos: ui.Vec2, Text: string, Style: ReadoutStyle) {
+	ts := ui.MeasureText(Text, Style.Font, Style.FontSize)
+	pad := Style.Pad if (Style.Pad.x > 0 || Style.Pad.y > 0) else ui.Vec2{10, 5}
+	radius := Style.Radius if Style.Radius > 0 else f32(5)
 	pill := ui.Rect{Pos.x, Pos.y, ts.x + pad.x * 2, ts.y + pad.y * 2}
-	ui.AddRectFilled(pill, Bg, ui.Corners(5))
-	ui.AddRectStroke(pill, Border, 1, ui.Corners(5))
-	ui.AddText({pill.x + pad.x, pill.y + pad.y}, Text, TextColor, Font, FontSize)
+	ui.AddRectFilled(pill, Style.Background, ui.Corners(radius))
+	ui.AddRectStroke(pill, Style.Border, 1, ui.Corners(radius))
+	ui.AddText({pill.x + pad.x, pill.y + pad.y}, Text, Style.TextColor, Style.Font, Style.FontSize)
 }
 
 // DrawBoundsMask subtly dims regions outside `[BoundsX, BoundsY]` inside `T.Rect`.
@@ -203,12 +215,12 @@ DrawBoundsMask :: proc(T: Transform, BoundsX, BoundsY: Range, DimColor: ui.Color
 	ui.PopClipRect()
 }
 
-// PlayheadHit reports whether `Pos` hits the top scrubber cap or the vertical line of a playhead at `Time`.
-PlayheadHit :: proc(T: Transform, Time: f64, Pos: ui.Vec2) -> (on_cap, on_line: bool) {
+// HitPlayhead reports whether `Pos` hits the top scrubber cap or the vertical line of a playhead at `Time`.
+HitPlayhead :: proc(T: Transform, Time: f64, Pos: ui.Vec2) -> (OnCap, OnLine: bool) {
 	if !ui.RectContains(T.Rect, Pos) do return false, false
 	px := ToPixels(T, Time, 0).x
-	on_cap = abs(Pos.x - px) <= 9 && Pos.y <= T.Rect.y + 20
-	on_line = abs(Pos.x - px) <= 5
+	OnCap = abs(Pos.x - px) <= 9 && Pos.y <= T.Rect.y + 20
+	OnLine = abs(Pos.x - px) <= 5
 	return
 }
 

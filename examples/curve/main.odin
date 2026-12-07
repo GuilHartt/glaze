@@ -36,7 +36,7 @@ TANGENT_LABELS := [?]string{"Auto", "Aligned", "Free", "Linear", "Step"}
 MODE_LABELS := [?]string{"Single Curve", "Multi-Channel"}
 
 init_channels :: proc(St: ^State) {
-	ext.ApplyPreset(&St.Single, .EaseInOut)
+	ext.ApplyCurvePreset(&St.Single, .EaseInOut)
 
 	clear(&St.ChanX)
 	append(&St.ChanX,
@@ -198,14 +198,14 @@ main :: proc() {
 					// Compact live evaluation strip.
 					if ui.Row({Width = ui.Fill(), Height = ui.Fixed(44), Pad = ui.Edge(14, 0), Gap = 14, Align = .Center}, card_style) {
 						if st.Mode == 0 {
-							val := ext.Evaluate(st.Single[:], st.Playhead)
+							val := ext.EvaluateCurve(st.Single[:], st.Playhead)
 							ui.Label(fmt.tprintf("t = %.2f", st.Playhead), {Width = ui.Fixed(68)}, muted)
 							ui.Custom(draw_motion_preview, {Width = ui.Fill(), Height = ui.Fixed(24), Hit = .Ignore}, User = PreviewData{st.Playhead, val})
 							ui.Label(fmt.tprintf("v = %.3f", val), {Width = ui.Fixed(82)}, {Color = ui.Hex(0xF2F2F2), Size = 13, TextAlign = .Right})
 						} else {
-							vx := ext.Evaluate(st.ChanX[:], st.MultiPlayhead)
-							vy := ext.Evaluate(st.ChanY[:], st.MultiPlayhead)
-							vz := ext.Evaluate(st.ChanZ[:], st.MultiPlayhead)
+							vx := ext.EvaluateCurve(st.ChanX[:], st.MultiPlayhead)
+							vy := ext.EvaluateCurve(st.ChanY[:], st.MultiPlayhead)
+							vz := ext.EvaluateCurve(st.ChanZ[:], st.MultiPlayhead)
 							ui.Label(fmt.tprintf("t = %.2fs", st.MultiPlayhead), {Width = ui.Fixed(78)}, muted)
 							ui.Label(fmt.tprintf("X: %.2f", vx), {Width = ui.Fill()}, {Color = ui.Hex(0x5B8CFF), Size = 13})
 							ui.Label(fmt.tprintf("Y: %.2f", vy), {Width = ui.Fill()}, {Color = ui.Hex(0x34D399), Size = 13})
@@ -225,7 +225,7 @@ main :: proc() {
 						if ui.Column({Width = ui.Fill(), Gap = 6}) {
 							ui.Label("PRESET", Style = section)
 							if widgets.DropDown(&st.Preset, PRESET_LABELS[:], {Width = ui.Fill()}) {
-								ext.ApplyPreset(&st.Single, PRESET_VALUES[st.Preset])
+								ext.ApplyCurvePreset(&st.Single, PRESET_VALUES[st.Preset])
 							}
 						}
 					}
