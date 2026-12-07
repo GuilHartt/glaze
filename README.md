@@ -17,6 +17,7 @@
   <a href="#core-engine">Core engine</a> ·
   <a href="#widgets">Widgets</a> ·
   <a href="#plotting">Plotting</a> ·
+  <a href="#extensions">Extensions</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="docs/CHANGELOG.md">Changelog</a>
 </p>
@@ -42,7 +43,7 @@ Glaze is an immediate-mode UI library for Odin with zero platform dependencies. 
 - **Rich typography & embedded icons.** Ships with Lato Regular and 594 Lucide icons merged into one atlas, plus custom/fallback fonts, word wrap, left/center/right/justified alignment, `MaxLines` truncation, `Ellipsis` (`…`), and cached line measurement.
 - **Batched vector renderer & custom drawing.** Dear ImGui-style draw list emitting one vertex/index buffer per frame with per-corner radii, per-side borders, 4-corner gradients, winding-safe geometric antialiasing, clip/AA stacks, and zero-allocation `ui.Custom` callbacks.
 - **Immediate-mode animations & paint transforms.** Built-in `Animate` (tweens), `Smooth` (exponential damp), `Spring`, O(1) paint-only `SetTransform` (`Offset`, `Scale`, `Opacity` without affecting layout), idle detection (`Animating`), and global `ReduceMotion`.
-- **Themeable widget kit & interactive plotting.** Separate `widgets/` package (buttons, sliders, scrubbers, dropdowns, tab bars, text editors, color pickers) and standalone `plot/` package (Cartesian, Pie/Donut, and Radar charts), both built strictly on `ui/`.
+- **Themeable widget kit, plotting & editor extensions.** Separate `widgets/` package (buttons, sliders, scrubbers, dropdowns, tab bars, text editors, color pickers), standalone `plot/` package (Cartesian, Pie/Donut, and Radar charts), and `extensions/` package (editor tools including a cubic Bézier curve editor and gradient ramp editor), all built strictly on `ui/`.
 - **One-file backends & DPI/UI zoom.** No platform types in `ui/`. Implement `Setup`, `Update`, and `Render` to target any graphics API, with Raylib included.
 
 ## Gallery
@@ -65,7 +66,17 @@ Glaze is an immediate-mode UI library for Odin with zero platform dependencies. 
     </td>
     <td align="center" width="50%">
       <img alt="Scrollable tab bars and inspector views" src="docs/images/tabs.png" width="100%"><br>
-      <sub><strong>Tab bars.</strong> Scrollable strips, paging arrows, close buttons, top or bottom indicators, and keyboard cycling.</sub>
+      <sub><strong>Tab bars.</strong> Scrollable strips, paging arrows, close buttons, drag reordering, and keyboard cycling.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img alt="Tree views with guidelines and embedded controls" src="docs/images/tree.png" width="100%"><br>
+      <sub><strong>Tree views.</strong> Collapsible hierarchies, curved guidelines, custom leaf rows, and embedded controls.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img alt="Engine menu bar with nested submenus" src="docs/images/menu.png" width="100%"><br>
+      <sub><strong>Menus & tooltips.</strong> Engine-style menu bars, multi-level cascading submenus, shortcuts, checkboxes, and tooltips.</sub>
     </td>
   </tr>
 </table>
@@ -196,27 +207,30 @@ Every element accepts a `BoxStyle` with a flat `Color` or 4-corner `Gradient` ba
 
 For custom visuals, `ui.Custom` runs a draw callback once layout resolves, copying a local `User` struct into the frame buffer with zero heap allocation. Everything emitted lands in one batched vertex/index buffer per frame (splitting draw commands only when the texture or clip rect changes), with winding-safe geometric antialiasing, fast paths for axis-aligned rects, `PushClipRect`/`PopClipRect`, and `SetAntialias`/`PushAntialias`/`PopAntialias`.
 
-<p align="center">
-  <img alt="Custom vector drawing primitives in Glaze" src="docs/images/custom-drawing.png" width="880">
-</p>
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img alt="Custom vector arcs, rings, and telemetry curves" src="docs/images/custom-gauges.png" width="100%"><br>
+      <sub><strong>Arcs & telemetry.</strong> Concentric rings, progress gauges, shaded polylines, and custom markers.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img alt="Per-corner radii and multi-stop gradient shapes" src="docs/images/custom-primitives.png" width="100%"><br>
+      <sub><strong>Gradients & shapes.</strong> Independent corner radii, 4-corner gradients, regular polygons, circles, and strokes.</sub>
+    </td>
+  </tr>
+</table>
 
 ```odin
-Gauge :: struct {
-	Value: f32,
-	Color: ui.Color,
+draw_ring :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
+	val := (^f32)(User)^
+	c := ui.Vec2{Rect.x + Rect.w / 2, Rect.y + Rect.h / 2}
+	r := min(Rect.w, Rect.h) * 0.42
+
+	ui.AddCircleStroke(c, r, ui.Hex(0x23232D), 8)
+	ui.AddArc(c, r, -math.PI * 0.5, -math.PI * 0.5 + math.TAU * val, ui.Hex(0x5B8CFF), 8)
 }
 
-draw_gauge :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
-	g := (^Gauge)(User)
-	center := ui.Vec2{Rect.x + Rect.w / 2, Rect.y + Rect.h / 2}
-	radius := min(Rect.w, Rect.h) * 0.42
-	start := f32(-math.PI * 0.5)
-
-	ui.AddCircleStroke(center, radius, ui.Hex(0x23232D), 8)
-	ui.AddArc(center, radius, start, start + math.TAU * g.Value, g.Color, 8)
-}
-
-ui.Custom(draw_gauge, {Width = ui.Fixed(140), Height = ui.Fixed(140)}, {}, Gauge{0.78, ui.Hex(0x5B8CFF)})
+ui.Custom(draw_ring, {Width = ui.Fixed(140), Height = ui.Fixed(140)}, User = f32(0.78))
 ```
 
 Available draw list primitives: `AddRectFilled`, `AddRectStroke`, `AddRectGradient`, `AddCircleFilled`, `AddCircleStroke`, `AddCircleGradient`, `AddArc`, `AddTriangleFilled`, `AddTriangleStroke`, `AddTriangleGradient`, `AddPolygonFilled`, `AddPolygonStroke`, `AddPolygonGradient`, `AddRegularPolygonFilled`, `AddRegularPolygonStroke`, `AddRegularPolygonGradient`, `AddLine`, `AddImage`, `AddImageGradient`, and `AddText`.
@@ -228,6 +242,19 @@ Immediate-mode animations store their state in `ui.Storage` keyed by element and
 - **Primitives:** `ui.Animate` (timed tweens over `f32`, `Vec2`, `Color`, and `BoxStyle` with `Ease` curves `OutCubic`, `InOutCubic`, `OutQuad`, `OutExpo`, `Linear`, `OutBack`), `ui.Smooth` (frame-rate-independent exponential damp over `f32`, `Vec2`, `Color`), and `ui.Spring` (substepped damped harmonic spring over `f32`, `Vec2`). Utilities `ui.EaseValue`, `ui.Blend`, and `ui.Animating()` (for throttling idle frames) are also exposed.
 - **Paint-only transforms:** `ui.SetTransform` applies `Offset`, `Scale` (around normalized `Origin`), and `Opacity` to an element and its subtree at draw time without affecting layout or hit testing. Stored in an O(1) sparse side array so untouched nodes pay zero memory overhead.
 - **Reduced motion:** call `ui.SetReduceMotion(true)` (also exposed as `widgets.SetReduceMotion`) to snap all animations immediately without allocating state.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img alt="Live Glaze Spring segmented control and macOS-style dock magnification" src="docs/images/anim-spring.webp" width="100%"><br>
+      <sub><strong>Springs & dock wave.</strong> Elastic segmented pill and spring-magnified dock icons anchored at their base via <code>ui.Spring</code> and <code>ui.SetTransform</code>.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img alt="Live Glaze Spotlight-style command palette with spring highlight" src="docs/images/anim-palette.webp" width="100%"><br>
+      <sub><strong>Command palette.</strong> Modal entrance with <code>Offset</code>, <code>Scale</code>, and <code>Opacity</code> transforms paired with a spring-driven selection bar.</sub>
+    </td>
+  </tr>
+</table>
 
 ```odin
 t := ui.Spring(f32(1) if open else 0)
@@ -272,9 +299,18 @@ The `plot/` package is built strictly on top of `ui/` with no dependency on `wid
 - **Pie & Donut (`Pie`):** proportional slices with optional inner hole (`Donut`), spring hover pop-out, center percentage readout, and right-side legend.
 - **Radar (`Radar` / `OpenRadar` / `CloseRadar` + `Polygon`):** N-axis spider charts with concentric web rings, concave-safe filled polygons, vertex markers, and clickable legends.
 
-<p align="center">
-  <img alt="Glaze plotting package: Cartesian, Bars, Pie, and Radar charts" src="docs/images/plot.png" width="880">
-</p>
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img alt="Cartesian line, shaded, and bar plots" src="docs/images/plot-cartesian.png" width="100%"><br>
+      <sub><strong>Cartesian plots.</strong> Live rolling lines, shaded areas, bar charts, reference lines, pan/zoom, and box-zoom.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img alt="Donut pie chart and multi-series radar chart" src="docs/images/plot-radial.png" width="100%"><br>
+      <sub><strong>Pie, Donut & Radar.</strong> Proportional slices with hover pop-out and N-axis spider charts with clickable legends.</sub>
+    </td>
+  </tr>
+</table>
 
 ```odin
 if plot.Plot("Frame time", {X = {Label = "Seconds"}, Y = {Label = "ms"}}) {
@@ -297,15 +333,57 @@ Run the interactive plot demo with live frame-time profiling:
 odin run examples/plot
 ```
 
+## Extensions
+
+The `extensions/` package houses higher-level editor tools built on top of `ui/` (and optional `widgets/` popups).
+
+- **Curve Editor (`CurveEditor`, `MultiCurveEditor`):** interactive cubic Bézier curve editor for easing curves, animation channels, audio envelopes, and particle tracks. Supports five `TangentMode` options (`Auto`, `Aligned`, `Free`, `Linear`, `Step`), `CurvePreset` shapes (`Linear`, `EaseIn`, `EaseOut`, `EaseInOut`, `SmoothStep`, `Bell`, `Bounce`), single and multi-point selection (Shift+click and marquee box-select), double-click insertion, Delete removal, `Alt` handle breaking, grid snapping, middle/right pan, cursor-anchored wheel zoom, clickable multi-channel legends, optional `Playhead` scrubbing, and a pure `contextless` `Evaluate` procedure safe for game/simulation loops.
+- **Gradient Editor (`GradientEditor`):** interactive color ramp editor with transparency checkerboard, `Linear` and `Constant` blend modes, `GradientPreset` ramps (`Grayscale`, `Heat`, `Sunset`, `Ocean`, `Viridis`, `Rainbow`, `AlphaFade`), draggable stops with `Shift` grid snapping, vertical tear-off and `Delete` removal, double-click stop insertion, optional `.ColorPicker` flag to open a color picker popup when double-clicking a stop, keyboard nudge, and pure `contextless` `EvaluateGradient` / `SampleGradient` procedures for game loops and 1D LUT textures.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img alt="Glaze cubic Bézier curve editor" src="docs/images/curve-editor.png" width="100%"><br>
+      <sub><strong>Curve editor.</strong> Multi-channel cubic Bézier curves, tangent handles, clickable legend, playhead scrubbing, and live evaluation.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img alt="Glaze gradient ramp editor" src="docs/images/gradient-editor.png" width="100%"><br>
+      <sub><strong>Gradient editor.</strong> Interactive color stops, transparency checkerboard, double-click color picker popup, and 1D LUT sampling.</sub>
+    </td>
+  </tr>
+</table>
+
+```odin
+ext.CurveEditor(&points, {
+	Flags    = {.ClampBounds, .Shaded},
+	MinX     = 0, MaxX = 1,
+	MinY     = 0, MaxY = 1,
+	Playhead = &playhead,
+})
+value := ext.Evaluate(points[:], playhead)
+
+ext.GradientEditor(&stops, {Blend = .Linear, Flags = {.ColorPicker}}, Result = &grad_res)
+color := ext.EvaluateGradient(stops[:], 0.5)
+```
+
+Run the interactive extension demos:
+
+```sh
+odin run examples/curve
+odin run examples/gradient
+```
+
 ## Architecture
 
 ```text
-ui/        Core engine: Flexbox layout, interaction, focus, drag-and-drop, popups, scrolling, animations, transforms, text, icons, draw list
-widgets/   Themeable widget kit built strictly on top of ui/
-plot/      Interactive Cartesian, Pie/Donut, and Radar charts built strictly on top of ui/
-backends/  One-file platform adapters (Raylib included: Setup, Update, Render)
-examples/  Standalone runnable demos
-docs/      Changelog and visual assets
+ui/          Core engine: Flexbox layout, interaction, focus, drag-and-drop, popups, scrolling, animations, transforms, text, icons, draw list
+canvas/      Shared 2D viewport utilities built on ui/: transforms, grid/ticks, pan/zoom, marquee box-select, crosshair, readout
+widgets/     Themeable widget kit built strictly on top of ui/
+plot/        Interactive Cartesian, Pie/Donut, and Radar charts built on ui/ and canvas/
+extensions/  Editor tools built on ui/, canvas/, and widgets/ (curve editor, gradient editor, etc.)
+backends/    One-file platform adapters (Raylib included: Setup, Update, Render)
+examples/    Standalone runnable demos
+docs/        Changelog and visual assets
 ```
 
 ## License
