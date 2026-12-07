@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.11.0] - 2026-12-06
+
+### Added
+
+* immediate-mode animation system in `ui`: `Animate` (timed easing tweens over `f32`, `Vec2`, `Color`, and `BoxStyle` with `OutCubic`, `InOutCubic`, `OutQuad`, `OutExpo`, `Linear`, and `OutBack`), `Smooth` (exponential damp), `Spring` (substepped damped harmonic spring), `EaseValue`, `Blend`, `Animating`, `SetReduceMotion`, and `ReduceMotion`
+* paint-only `SetTransform` (`Offset`, `Scale`, `Origin`, and `Opacity`) applied to any element subtree at draw time without affecting layout or hit testing
+* `FocusMode` (`Keyboard` default `:focus-visible`, `Always`, `Never`), `FocusVisible`, `RequestFocus(..., ShowRing)`, and tree traversal helpers `FirstChild` and `NextSibling`
+* host input capture queries `WantCaptureMouse`, `WantCaptureKeyboard`, and `WantTextInput`, backed by per-frame `CaptureMouse`, `CaptureKeyboard`, and `CaptureTextInput` hooks
+* `canvas` package built on `ui` providing shared 2D viewport utilities: `Range`, `Transform`, `Span`, `ToPixels`, `ToWorld`, `FitRange`, `ZoomRange`, `NiceStep`, `FirstTick`, `FormatTick`, `PanState`, `BoxSelectState`, `DrawGrid`, `DrawBoxSelect`, `DrawCrosshair`, `DrawReadout`, `DrawBoundsMask`, `PlayheadHit`, and `DrawPlayhead`
+* `plot` package built on `ui` and `canvas`: Cartesian charts (`Plot`, `OpenPlot`, `ClosePlot`, `Line`, `Shaded`, `Scatter`, `Bars`, `HLine`, `VLine`), `Pie` / Donut charts, and `Radar` spider charts (`OpenRadar`, `CloseRadar`, `Polygon`), with pan, wheel zoom, box-zoom, double-click auto-fit, crosshairs, clickable legends, and coordinate queries (`IsPlotHovered`, `PlotMousePos`, `PlotToPixels`, `PixelsToPlot`)
+* `extensions` package for editor tools:
+  * `CurveEditor` and `MultiCurveEditor` (cubic Bezier curves with `Auto`, `Aligned`, `Free`, `Linear`, and `Step` tangents, `CurvePreset` shapes, multi-select and marquee box-select, `Alt` handle breaking, `1`-`5` tangent hotkeys, `F` auto-fit, grid snap, clickable channel legends, optional `Playhead` scrubber, and `contextless` `Evaluate`)
+  * `GradientEditor` (color ramp editor with transparency checkerboard, `Linear` and `Constant` blend modes, `GradientPreset` ramps, double-click stop insertion, optional `.ColorPicker` popup on stop double-click, vertical tear-off and `Delete` removal, `Shift` snapping, keyboard nudge, and `contextless` `EvaluateGradient` / `SampleGradient` 1D LUT sampling)
+* new widgets in `widgets`:
+  * `TreeNode`, `TreeLeaf`, and `TreeLeafRow` with `TreeFlags` (`DefaultOpen`, `OpenOnArrow`, `OpenOnDoubleClick`, `NoArrow`, `Bullet`, `Lines`, `Selected`, `Framed`, `Leaf`), rotating spring chevron, and curved tree guidelines
+  * `Tooltip` and `TooltipBox` with `TooltipPlacement` (`Pointer`, `Bottom`, `Top`, `Right`, `Left`), hover delay, warm re-hover grace period, and `AllowDisabled`
+  * `MenuButton`, `MenuButtonIcon`, and `MenuItem` with nestable cascading submenus, sibling hover switching, icons, aligned shortcuts, and arrow-key navigation
+  * `LinkButton` with `LinkUnderline` (`Hover`, `Always`, `Never`)
+  * drag-and-drop tab reordering (`Reorder`, `TabBarResult`) in `TabBar`
+* runnable examples for `plot`, `tree`, `menu`, `curve`, and `gradient`, plus refreshed framed showcase screenshots and animated WebP demos in `README.md`
+
+### Changed
+
+* all built-in widgets use `ui` animations and paint transforms throughout (respecting `widgets.SetReduceMotion`)
+* `DefaultTheme` updated to a neutral dark palette with improved contrast on recessed inputs, elevated menu panels, and disabled sliders/switches
+* `TabBar` returns a single `bool` and reports close/move events via an optional `Result: ^TabBarResult`
+* compacted examples into clean local `State` structs with neutral dark backgrounds
+
+### Fixed
+
+* tessellator winding-safe geometric antialiasing and seamless non-AA fills for adjacent shaded strips
+* `LastId` updates on both `OpenNode` and `CloseNode` so queries after composite widgets target their root node
+* `MenuItem` labels no longer clip against right-aligned shortcuts inside auto-fitting menu popups
+* disabled `Switch` and `Slider` knobs retain clear visual contrast against their tracks
+
 ## [0.10.1] - 2026-12-05
 
 ### Added
