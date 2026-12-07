@@ -535,8 +535,8 @@ DefaultTheme :: proc() -> Theme {
 		Indent        = 26,
 		RowGap        = 2,
 		BodyGap       = 2,
-		LineColor     = {border.r, border.g, border.b, 180},
-		LineThickness = 1,
+		LineColor     = ui.Blend(border, value.Color[.Muted], 0.42),
+		LineThickness = 1.2,
 		BulletRadius  = 2.5,
 	}
 
@@ -544,12 +544,14 @@ DefaultTheme :: proc() -> Theme {
 	return value
 }
 
-// SetTheme replaces the global theme. Widgets declared after it use the new defaults, the scroll bars
-// take the theme's bar style, and the focus ring takes its focus color.
-SetTheme :: proc(Value: Theme) {
-	theme = Value
-	ui.SetScrollbarStyle(Value.Scrollbar)
-	ui.SetFocusStyle({Color = Value.Color[.Focus], Width = 1, Gap = 1})
+// SetTheme replaces the global theme, or restores `DefaultTheme()` when `Value` is nil. Widgets
+// declared after it use the new defaults, scroll bars take the theme's bar style, and the focus
+// ring takes its focus color.
+SetTheme :: proc(Value: Maybe(Theme) = nil) {
+	resolved := Value.? or_else DefaultTheme()
+	theme = resolved
+	ui.SetScrollbarStyle(resolved.Scrollbar)
+	ui.SetFocusStyle({Color = resolved.Color[.Focus], Width = 1, Gap = 1})
 }
 
 // CurrentTheme returns a copy of the global theme, for changing one token or copying a widget
@@ -722,17 +724,6 @@ default_box :: proc(Source: Theme) -> [WidgetState]ui.BoxStyle {
 	box[.Pressed].Background = Source.Color[.SurfacePressed]
 	box[.Disable].Background = Source.Color[.SurfaceDisabled]
 	return box
-}
-
-// SetReduceMotion toggles reduced motion for widgets and the underlying UI animation system.
-// When enabled, animated transitions snap directly to their target state.
-SetReduceMotion :: proc(Enabled: bool) {
-	ui.SetReduceMotion(Enabled)
-}
-
-// ReduceMotion reports whether reduced motion is enabled.
-ReduceMotion :: proc() -> bool {
-	return ui.ReduceMotion()
 }
 
 @(private) ANIM_FAST :: f32(0.15)

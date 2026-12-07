@@ -144,13 +144,13 @@ MenuButtonIcon :: proc(
 // MenuItem draws a clickable action inside an open menu and returns whether it was activated this
 // frame. Closes the menu on activation unless `Config.Close` is explicitly false.
 MenuItem :: proc(
-	Label:  string,
+	Text:   string,
 	Config: MenuItemConfig = {},
 	Style:  ^MenuStyle = nil,
 	loc := #caller_location,
 ) -> bool {
 	style := resolve_menu_style(Style)
-	row_id, activated := menu_item_row(Label, Config.Icon, Config.Shortcut, Config.Disabled, false, style, loc)
+	row_id, activated := menu_item_row(Text, Config.Icon, Config.Shortcut, Config.Disabled, false, style, loc)
 	if !Config.Disabled && ui.Hovered(row_id) do close_deeper_submenus()
 	if activated && (Config.Close.? or_else true) do close_active_menu()
 	return activated

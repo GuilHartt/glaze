@@ -62,7 +62,7 @@ TreeStyle :: struct {
 // Pass `Open` to manage expansion externally, or leave it nil to keep state inside the engine.
 @(require_results, deferred_out = close_tree_node)
 TreeNode :: proc(
-	Label:  string,
+	Text:   string,
 	Config: TreeConfig = {},
 	Style:  ^TreeStyle = nil,
 	Open:   ^bool = nil,
@@ -77,7 +77,7 @@ TreeNode :: proc(
 	header_cfg := Config
 	header_cfg.Width = ui.Fill()
 	res, state := open_tree_header(header_cfg, style, Open)
-	draw_tree_label(Label, Config.Icon, .Selected in Config.Flags, state, res.HeaderId, style)
+	draw_tree_label(Text, Config.Icon, .Selected in Config.Flags, state, res.HeaderId, style)
 	ui.CloseNode()
 
 	if Result != nil do Result^ = res
@@ -101,7 +101,7 @@ TreeNode :: proc(
 // TreeLeaf draws a clickable labeled leaf row aligned with sibling `TreeNode`s (unless `.NoArrow`
 // is set) and returns whether it was clicked this frame.
 TreeLeaf :: proc(
-	Label:  string,
+	Text:   string,
 	Config: TreeConfig = {},
 	Style:  ^TreeStyle = nil,
 	Result: ^TreeResult = nil,
@@ -111,20 +111,22 @@ TreeLeaf :: proc(
 	cfg := Config
 	cfg.Flags += {.Leaf}
 	res, state := open_tree_header(cfg, style, nil, loc)
-	draw_tree_label(Label, Config.Icon, .Selected in Config.Flags, state, res.HeaderId, style)
+	draw_tree_label(Text, Config.Icon, .Selected in Config.Flags, state, res.HeaderId, style)
 	ui.CloseNode()
 
 	if Result != nil do Result^ = res
 	return res.Clicked
 }
 
-// TreeLeafRow opens a selectable leaf row so arbitrary widgets can be placed directly inside a
-// leaf, aligned with sibling `TreeNode`s (unless `.NoArrow` is set). Pass `Result` to observe clicks.
-@(require_results, deferred_none = ui.CloseNode)
-TreeLeafRow :: proc(
-	Config: TreeConfig = {},
-	Style:  ^TreeStyle = nil,
-	Result: ^TreeResult = nil,
+// TreeItem opens a selectable leaf container aligned with sibling `TreeNode`s (unless `.NoArrow`
+// is set) so arbitrary widgets can be placed inside in a `.Row` or `.Column` layout.
+// Pass `Result` to observe clicks.
+@(require_results, deferred_none = close_tree_item)
+TreeItem :: proc(
+	Config:    TreeConfig = {},
+	Style:     ^TreeStyle = nil,
+	Result:    ^TreeResult = nil,
+	Direction: ui.Direction = .Row,
 	loc := #caller_location,
 ) -> bool {
 	style := Style if Style != nil else &theme.Tree
@@ -132,7 +134,20 @@ TreeLeafRow :: proc(
 	cfg.Flags += {.Leaf}
 	res, _ := open_tree_header(cfg, style, nil, loc)
 	if Result != nil do Result^ = res
+	ui.OpenNode({
+		Width  = ui.Fill(),
+		Height = ui.Fit(),
+		Gap    = style.ArrowGap if Direction == .Row else style.RowGap,
+		Align  = .Center if Direction == .Row else .Stretch,
+		Hit    = .Pass,
+	}, {}, Direction)
 	return true
+}
+
+@(private="file")
+close_tree_item :: proc() {
+	ui.CloseNode()
+	ui.CloseNode()
 }
 
 @(private="file")

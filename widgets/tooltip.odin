@@ -45,7 +45,7 @@ Tooltip :: proc(
 ) {
 	if len(Text) == 0 do return
 	style := Style if Style != nil else &theme.Tooltip
-	if TooltipBox(Config, style, Element, loc) {
+	if TooltipBox(Config, style, Element, .Column, loc) {
 		ui.Label(Text, {Width = ui.Fit(), Hit = .Ignore}, {
 			Color = style.Text,
 			Font  = style.Font,
@@ -60,9 +60,10 @@ Tooltip :: proc(
 // as `if TooltipBox() { ... }`.
 @(require_results, deferred_out = close_tooltip)
 TooltipBox :: proc(
-	Config:  TooltipConfig = {},
-	Style:   ^TooltipStyle = nil,
-	Element: ui.ElementId = 0,
+	Config:    TooltipConfig = {},
+	Style:     ^TooltipStyle = nil,
+	Element:   ui.ElementId = 0,
+	Direction: ui.Direction = .Column,
 	loc := #caller_location,
 ) -> bool {
 	target := Element if Element != 0 else ui.LastId()
@@ -120,7 +121,7 @@ TooltipBox :: proc(
 
 	max_w := Config.MaxWidth.? or_else style.MaxWidth
 	width := ui.Sizing{Kind = .Fit, Max = max_w}
-	tip_id := ui.OpenFloating(anchor, offset, pivot, {Width = width, Height = ui.Fit(), Pad = style.Pad, Gap = style.Gap, Hit = .Ignore}, style.Box, .Column, loc)
+	tip_id := ui.OpenFloating(anchor, offset, pivot, {Width = width, Height = ui.Fit(), Pad = style.Pad, Gap = style.Gap, Hit = .Ignore}, style.Box, Direction, loc)
 
 	t := ui.Animate(f32(1), 0.12, .OutCubic, From = f32(0), Element = tip_id, Seed = u32(target))
 	if t < 0.9999 {

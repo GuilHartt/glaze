@@ -160,7 +160,7 @@ inspector_tree :: proc(S: ^State) {
 			if res.Clicked do S.Selected = 10
 
 			leaf: widgets.TreeResult
-			if widgets.TreeLeafRow({Flags = leaf_flags(S, 11)}, Result = &leaf) {
+			if widgets.TreeItem({Flags = leaf_flags(S, 11)}, Result = &leaf) {
 				ui.Glyph(.Box, {Hit = .Ignore}, {Color = theme.Color[.Muted], Size = 14})
 				ui.Label("Hero Mesh", {Width = ui.Fill(), Hit = .Ignore}, {Size = 14, Color = theme.Color[.Text]})
 				if widgets.ButtonIcon(.Eye if S.MeshVisible else .Ban, {Width = ui.Fixed(24), Height = ui.Fixed(24)}) {
@@ -169,13 +169,13 @@ inspector_tree :: proc(S: ^State) {
 			}
 			if leaf.Clicked do S.Selected = 11
 
-			if widgets.TreeLeafRow({Flags = leaf_flags(S, 12)}, Result = &leaf) {
+			if widgets.TreeItem({Flags = leaf_flags(S, 12)}, Result = &leaf) {
 				ui.Label("Lighting", {Width = ui.Fill(), Hit = .Ignore}, {Size = 14, Color = theme.Color[.Text]})
 				widgets.Switch("", &S.LightsEnabled)
 			}
 			if leaf.Clicked do S.Selected = 12
 
-			if widgets.TreeLeafRow({Flags = leaf_flags(S, 13)}, Result = &leaf) {
+			if widgets.TreeItem({Flags = leaf_flags(S, 13)}, Result = &leaf) {
 				ui.Label("Env", {Width = ui.Fixed(34), Hit = .Ignore}, {Size = 13, Color = theme.Color[.Muted]})
 				widgets.TextInput(&S.EnvName, {Width = ui.Fill()})
 			}

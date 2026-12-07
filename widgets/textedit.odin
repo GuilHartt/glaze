@@ -11,7 +11,7 @@ TextEdit :: proc(
 	Config: TextEditConfig = {},
 	Style:  ^TextStyle = nil,
 	loc := #caller_location,
-) -> (changed, submitted: bool) {
+) -> (Changed, Submitted: bool) {
 	// The bar sits this far from the box edge, since the layout adds its strip on top of the pad.
 	BAR_EDGE :: f32(4)
 
@@ -65,11 +65,11 @@ TextEdit :: proc(
 			if edit.Blink >= 1 do edit.Blink -= 1
 
 			caret_before, anchor_before := edit.Caret, edit.Anchor
-			changed, submitted = text_keys(Text, edit, {Lines = lines, View = view, Font = style.Font, Size = style.FontSize}, {
+			Changed, Submitted = text_keys(Text, edit, {Lines = lines, View = view, Font = style.Font, Size = style.FontSize}, {
 				MaxChars = Config.MaxChars, Filter = Config.Filter, ReadOnly = Config.ReadOnly,
 				First = first, Multiline = true,
 			})
-			if changed do block, lines = text_edit_lines(Text^[:], edit, view.w, style.Font, style.FontSize, wrap)
+			if Changed do block, lines = text_edit_lines(Text^[:], edit, view.w, style.Font, style.FontSize, wrap)
 
 			// A press that lands on a bar strip belongs to the layout, not to the caret.
 			if ui.MousePressed(.Left) do edit.Selecting = ui.Pressed(element) && over_text(view, ui.MousePos(), !Config.Wrap)
@@ -97,7 +97,7 @@ TextEdit :: proc(
 			// and never while the pointer owns the caret, or the pointer would map further down on
 			// every frame.
 			dragging := edit.Selecting && ui.MouseDown(.Left)
-			moved := changed || edit.Caret != caret_before || edit.Anchor != anchor_before
+			moved := Changed || edit.Caret != caret_before || edit.Anchor != anchor_before
 			if !dragging && (moved || first) {
 				caret := caret_point(string(Text^[:]), lines, edit.Caret, style.Font, style.FontSize, lh)
 				scroll_to_caret(element, caret, {1, lh}, {view.w, view.h})
@@ -126,7 +126,7 @@ TextEdit :: proc(
 		}
 
 		ui.Custom(draw_text_edit, {Width = ui.Fixed(content_width(block.x, view.w)), Height = ui.Fixed(block.y), Hit = .Ignore}, {}, visual)
-		return changed, submitted
+		return Changed, Submitted
 	}
 	return false, false
 }

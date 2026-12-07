@@ -10,7 +10,7 @@ TextInput :: proc(
 	Config: TextInputConfig = {},
 	Style:  ^TextStyle = nil,
 	loc := #caller_location,
-) -> (changed, submitted: bool) {
+) -> (Changed, Submitted: bool) {
 	style := Style if Style != nil else &theme.Text
 	lh := line_height(style.Font, style.FontSize)
 	width := Config.Width.? or_else ui.Fill()
@@ -51,10 +51,10 @@ TextInput :: proc(
 			if edit.Blink >= 1 do edit.Blink -= 1
 
 			caret_before, anchor_before := edit.Caret, edit.Anchor
-			changed, submitted = text_keys(Text, edit, {}, {
+			Changed, Submitted = text_keys(Text, edit, {}, {
 				MaxChars = Config.MaxChars, Filter = Config.Filter, ReadOnly = Config.ReadOnly, Mask = Config.Mask,
 			})
-			if changed {
+			if Changed {
 				display, mask_size = mask_display(Text^[:], Config.Mask, edit)
 				lines = text_lines(display, style.Font, style.FontSize)
 				block.x = lines[0].Width
@@ -79,7 +79,7 @@ TextInput :: proc(
 			// and never while the pointer owns the caret, or the pointer would map further away on
 			// every frame.
 			dragging := edit.Selecting && ui.MouseDown(.Left)
-			moved := changed || edit.Caret != caret_before || edit.Anchor != anchor_before
+			moved := Changed || edit.Caret != caret_before || edit.Anchor != anchor_before
 			if !dragging && (moved || first) {
 				caret := ui.MeasureText(display[:display_at(Text^[:], edit.Caret, mask_size)], style.Font, style.FontSize).x
 				scroll_to_caret(element, {caret, 0}, {1, 0}, {view.w, 0})
@@ -106,7 +106,7 @@ TextInput :: proc(
 		}
 
 		ui.Custom(draw_text_input, {Width = ui.Fixed(content_width(block.x, view.w)), Height = ui.Fill(), Hit = .Ignore}, {}, visual)
-		return changed, submitted
+		return Changed, Submitted
 	}
 	return false, false
 }
