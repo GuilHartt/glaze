@@ -109,6 +109,7 @@ Theme :: struct {
 	ColorPicker:  ColorPickerStyle,
 	DropDown:     DropDownStyle,
 	Menu:         MenuStyle,
+	Modal:        ModalStyle,
 	Radio:        RadioStyle,
 	Slider:       SliderStyle,
 	Switch:       SwitchStyle,
@@ -228,10 +229,11 @@ DefaultTheme :: proc() -> Theme {
 	}
 
 	value.ColorField = {
-		common = default_widget_style(value),
-		Box    = default_box(value),
-		Chip   = 18,
-		Gap    = 10,
+		common      = default_widget_style(value),
+		Box         = default_box(value),
+		Chip        = 18,
+		Gap         = 10,
+		PanelShadow = {Offset = {0, 10}, Blur = 24, Spread = -2, Color = ui.Hex(0x000000, 130)},
 	}
 
 	value.DropDown = {
@@ -249,9 +251,10 @@ DefaultTheme :: proc() -> Theme {
 			.Pressed = value.Color[.Text],
 			.Disable = value.Color[.Disabled],
 		},
-		TextGap  = value.Metric[.Gap],
-		PanelPad = ui.Edge(4),
-		PanelGap = 2,
+		TextGap     = value.Metric[.Gap],
+		PanelPad    = ui.Edge(4),
+		PanelGap    = 2,
+		PanelShadow = {Offset = {0, 8}, Blur = 20, Spread = -2, Color = ui.Hex(0x000000, 120)},
 	}
 
 	menu_item_corners := ui.Corners(max(value.Metric[.Radius] - 2, 0))
@@ -274,6 +277,7 @@ DefaultTheme :: proc() -> Theme {
 			BorderColor  = ui.Hex(0x323232),
 			BorderWidth  = ui.Edge(1),
 			CornerRadius = ui.Corners(value.Metric[.Radius]),
+			Shadow       = {Offset = {0, 8}, Blur = 24, Spread = -2, Color = ui.Hex(0x000000, 125)},
 		},
 		PanelPad   = ui.Edge(4),
 		PanelGap   = 4,
@@ -471,6 +475,7 @@ DefaultTheme :: proc() -> Theme {
 			BorderColor  = value.Color[.BorderColor],
 			BorderWidth  = ui.Edge(1),
 			CornerRadius = ui.Corners(max(value.Metric[.Radius] - 1, 0)),
+			Shadow       = {Offset = {0, 6}, Blur = 18, Spread = -2, Color = ui.Hex(0x000000, 115)},
 		},
 		Text          = value.Color[.Text],
 		Font          = value.Font,
@@ -481,6 +486,28 @@ DefaultTheme :: proc() -> Theme {
 		Delay         = 0.45,
 		PointerOffset = {14, 18},
 		AnchorGap     = 6,
+	}
+
+	value.Modal = {
+		Backdrop = ui.Hex(0x000000, 145),
+		Box = {
+			Background   = ui.Hex(0x1E1E22),
+			BorderColor  = ui.Hex(0x34343C),
+			BorderWidth  = ui.Edge(1),
+			CornerRadius = ui.Corners(10),
+			Shadow       = {Offset = {0, 14}, Blur = 36, Spread = -4, Color = ui.Hex(0x000000, 165)},
+		},
+		HeaderPad   = ui.Edge(18, 12),
+		HeaderGap   = 10,
+		Divider     = value.Color[.BorderColor],
+		Title       = value.Color[.Text],
+		Font        = value.Font,
+		TitleSize   = 16,
+		CloseButton = value.ButtonIcon,
+		BodyPad     = ui.Edge(18, 16),
+		BodyGap     = 12,
+		DefaultW    = 420,
+		Margin      = 24,
 	}
 
 	accent := value.Color[.Accent]
@@ -603,6 +630,11 @@ CurrentDropDownStyle :: proc() -> DropDownStyle {
 // CurrentMenuStyle returns a copy of the theme's menu style, for one call to extend.
 CurrentMenuStyle :: proc() -> MenuStyle {
 	return theme.Menu
+}
+
+// CurrentModalStyle returns a copy of the theme's modal style, for one call to extend.
+CurrentModalStyle :: proc() -> ModalStyle {
+	return theme.Modal
 }
 
 // CurrentTabBarStyle returns a copy of the theme's tab bar style, for one call to extend.

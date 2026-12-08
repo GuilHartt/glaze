@@ -13,6 +13,7 @@ DropDownStyle :: struct {
 	TextGap:      f32,
 	PanelPad:     ui.Edges,
 	PanelGap:     f32,
+	PanelShadow:  ui.Shadow,
 }
 
 // DropDown shows the item `Selected` points at and opens the list under the box. It stores the
@@ -85,6 +86,7 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 	changed := false
 	rect := ui.ElementRect(Element)
 	panel := Style.Box[.Default]
+	panel.Shadow = Style.PanelShadow
 	if ui.Floating(Element, {0, rect.h + Style.PanelGap}, {}, {Width = ui.Fixed(rect.w), Pad = Style.PanelPad, Hit = .Stop}, panel) {
 		panel_id := ui.LastId()
 		pop := ui.Spring(f32(1), Stiffness = 400, Damping = 26, From = f32(0), Element = panel_id)

@@ -18,6 +18,7 @@ ColorFieldStyle :: struct {
 	Box:          [WidgetState]ui.BoxStyle,
 	Chip:         f32,
 	Gap:          f32,
+	PanelShadow:  ui.Shadow,
 }
 
 // ColorPickerStyle is what the full picker paints: its thumb, the thickness of that thumb, the height
@@ -134,8 +135,10 @@ color_popup :: proc(Value: ^ui.Color, State: ^color_state, Element: ui.ElementId
 	style := &theme.ColorPicker
 	rect := ui.ElementRect(Element)
 
+	panel := Style.Box[.Default]
+	panel.Shadow = Style.PanelShadow
 	changed := false
-	if ui.Popup(Element, ui.AnchorKind.Parent, {0, rect.h + Style.Gap}, {}, {Width = ui.Fixed(rect.w), Pad = ui.Edge(Style.Pad.Left), Hit = .Pass}, Style.Box[.Default]) {
+	if ui.Popup(Element, ui.AnchorKind.Parent, {0, rect.h + Style.Gap}, {}, {Width = ui.Fixed(rect.w), Pad = ui.Edge(Style.Pad.Left), Hit = .Pass}, panel) {
 		if ui.Column({Width = ui.Fill(), Gap = style.Gap}) {
 			changed = color_controls(Value, State, Parts, style, false)
 		}

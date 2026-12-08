@@ -113,6 +113,7 @@ GradientEditor :: proc(
 					BorderColor  = ui.Hex(0x2F2F2F),
 					BorderWidth  = ui.Edge(1),
 					CornerRadius = ui.Corners(8),
+					Shadow       = {Offset = {0, 10}, Blur = 24, Spread = -2, Color = ui.Hex(0x000000, 130)},
 				}
 				if ui.Popup(
 					el,
