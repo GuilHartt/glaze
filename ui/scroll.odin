@@ -82,13 +82,13 @@ EnsureVisible :: proc(Element: ElementId = 0) {
 	i := node_of(target)
 	if i == NO_NODE do return
 
-	for parent := state.prev[i].parent; parent != NO_NODE && int(parent) < len(state.prev); {
-		p := state.prev[parent]
-		if p.frame != state.published do break
-
+	for parent := state.nodes[i].parent; parent != NO_NODE; parent = state.nodes[parent].parent {
 		n := &state.nodes[parent]
+		p, ok := published_placement(n.id)
+		if !ok do continue
+
 		if scrolls(n, .Horizontal) || scrolls(n, .Vertical) {
-			inner := inner_rect(n, p.rect, n.strips)
+			inner := inner_rect(n, p.rect, p.strips)
 			offset := ScrollOffset(n.id)
 			next := offset
 
@@ -103,8 +103,6 @@ EnsureVisible :: proc(Element: ElementId = 0) {
 			rect.x -= next.x - offset.x
 			rect.y -= next.y - offset.y
 		}
-
-		parent = p.parent
 	}
 }
 

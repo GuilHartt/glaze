@@ -20,6 +20,16 @@ Background :: union #no_nil {
 	Gradient,
 }
 
+// Shadow describes a soft drop shadow cast behind a box. `Offset` shifts it in layout units,
+// `Blur` softens its edges, `Spread` expands or contracts it before blurring, and a zero alpha
+// disables it.
+Shadow :: struct {
+	Offset: Vec2,
+	Blur:   f32,
+	Spread: f32,
+	Color:  Color,
+}
+
 // BoxStyle is how a box paints itself. Any element carries one, leaf or container. Equal border
 // sides keep the corner radius; sides that differ are painted as plain edges.
 BoxStyle :: struct {
@@ -27,6 +37,7 @@ BoxStyle :: struct {
 	CornerRadius: CornerRadius,
 	BorderColor:  Color,
 	BorderWidth:  Edges,
+	Shadow:       Shadow,
 }
 
 // LabelStyle is what a label paints: the box it sits in and the text inside. `Color` and `Size`

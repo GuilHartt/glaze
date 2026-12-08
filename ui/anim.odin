@@ -563,6 +563,12 @@ lerp_box :: proc(A, B: BoxStyle, T: f32) -> BoxStyle {
 			Top    = max(lerp_f32(A.BorderWidth.Top, B.BorderWidth.Top, T), 0),
 			Bottom = max(lerp_f32(A.BorderWidth.Bottom, B.BorderWidth.Bottom, T), 0),
 		},
+		Shadow = {
+			Offset = lerp_vec2(A.Shadow.Offset, B.Shadow.Offset, T),
+			Blur   = max(lerp_f32(A.Shadow.Blur, B.Shadow.Blur, T), 0),
+			Spread = lerp_f32(A.Shadow.Spread, B.Shadow.Spread, T),
+			Color  = lerp_color(A.Shadow.Color, B.Shadow.Color, T),
+		},
 	}
 }
 

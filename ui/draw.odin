@@ -263,6 +263,173 @@ AddRectGradient :: proc(Rect: Rect, #no_broadcast Colors: Gradient, CornerRadius
 	path_fill_convex(&list)
 }
 
+// AddRectShadow appends a soft drop shadow behind `Rect` with independent per-corner radii.
+// Uses adaptive concentric Gaussian rings directly in the draw list with zero extra draw calls.
+AddRectShadow :: proc(Rect: Rect, Shadow: Shadow, CornerRadius: CornerRadius = {}) {
+	add_rect_shadow(&list, Rect, Shadow, CornerRadius)
+}
+
+@(private="file")
+add_rect_shadow :: proc(List: ^DrawList, R: Rect, S: Shadow, CR: CornerRadius) {
+	if S.Color.a == 0 do return
+
+	spread_corner :: #force_inline proc "contextless" (Radius, Spread: f32) -> f32 {
+		if Radius <= 0 && Spread >= 0 do return 0
+		return max(Radius + Spread, 0)
+	}
+
+	base := Rect{
+		x = R.x + S.Offset.x - S.Spread,
+		y = R.y + S.Offset.y - S.Spread,
+		w = R.w + S.Spread * 2,
+		h = R.h + S.Spread * 2,
+	}
+	cr_base := CornerRadius{
+		TopLeft     = spread_corner(CR.TopLeft, S.Spread),
+		TopRight    = spread_corner(CR.TopRight, S.Spread),
+		BottomRight = spread_corner(CR.BottomRight, S.Spread),
+		BottomLeft  = spread_corner(CR.BottomLeft, S.Spread),
+	}
+
+	blur := max(S.Blur, 0)
+	if blur <= 0.01 {
+		if base.w > 0 && base.h > 0 do AddRectFilled(base, S.Color, cr_base)
+		return
+	}
+
+	half := blur * 0.5
+	outer := Rect{base.x - half, base.y - half, base.w + blur, base.h + blur}
+	if outer.w <= 0 || outer.h <= 0 do return
+
+	cov_x := clamp(base.w / blur + 0.5, 0, 1)
+	cov_y := clamp(base.h / blur + 0.5, 0, 1)
+	peak_a := f32(S.Color.a) * cov_x * cov_y
+	if peak_a < 0.5 do return
+
+	inset_x := min(half, max(base.w * 0.5, 0))
+	inset_y := min(half, max(base.h * 0.5, 0))
+	inner := Rect{
+		x = base.x + inset_x,
+		y = base.y + inset_y,
+		w = max(base.w - inset_x * 2, 0),
+		h = max(base.h - inset_y * 2, 0),
+	}
+
+	outer_lim := min(outer.w, outer.h) * 0.5
+	inner_lim := min(inner.w, inner.h) * 0.5
+	in_shrink := min(inset_x, inset_y)
+	r_outer := [4]f32{
+		clamp(cr_base.TopLeft + half, 0, outer_lim),
+		clamp(cr_base.TopRight + half, 0, outer_lim),
+		clamp(cr_base.BottomRight + half, 0, outer_lim),
+		clamp(cr_base.BottomLeft + half, 0, outer_lim),
+	}
+	r_inner := [4]f32{
+		clamp(cr_base.TopLeft - in_shrink, 0, inner_lim),
+		clamp(cr_base.TopRight - in_shrink, 0, inner_lim),
+		clamp(cr_base.BottomRight - in_shrink, 0, inner_lim),
+		clamp(cr_base.BottomLeft - in_shrink, 0, inner_lim),
+	}
+
+	// Relaxed chord tolerance for blurry shadow arcs keeps vertex count low without visible facets.
+	SHADOW_ARC_ERROR :: f32(0.65)
+	SHADOW_MAX_SEGS :: 10
+	max_r := max(r_outer[0], r_outer[1], r_outer[2], r_outer[3])
+	segs := 3
+	if pixels := max_r / max(List.fringe, 0.0001); pixels > SHADOW_ARC_ERROR {
+		step := 2 * math.acos(1 - SHADOW_ARC_ERROR / pixels)
+		segs = clamp(int(math.ceil((math.PI * 0.5) / step)), 3, SHADOW_MAX_SEGS)
+	}
+
+	// Precompute quarter-circle unit vectors once on stack and mirror across all four corners.
+	arc: [SHADOW_MAX_SEGS + 1]Vec2
+	for s in 0 ..= segs {
+		a := (math.PI * 0.5) * f32(s) / f32(segs)
+		arc[s] = {math.cos(a), math.sin(a)}
+	}
+
+	ShadowStop :: struct { t, alpha: f32 }
+	STOPS_1 :: [1]ShadowStop{{1.0, 0.0}}
+	STOPS_3 :: [3]ShadowStop{{0.33, 0.74}, {0.67, 0.22}, {1.0, 0.0}}
+	STOPS_4 :: [4]ShadowStop{{0.25, 0.84}, {0.50, 0.50}, {0.75, 0.16}, {1.0, 0.0}}
+
+	stops_1 := STOPS_1
+	stops_3 := STOPS_3
+	stops_4 := STOPS_4
+	stops: []ShadowStop
+	if blur <= 4 do stops = stops_1[:]
+	else if blur <= 14 do stops = stops_3[:]
+	else do stops = stops_4[:]
+
+	uv := use_atlas(List)
+	ring_len := 4 * (segs + 1)
+	point_core := inner.w <= 0.001 && inner.h <= 0.001
+
+	emit_ring :: proc(Dst: ^DrawList, Box: Rect, Radii: [4]f32, Arc: []Vec2, UV: Vec2, Col: Color) -> u32 {
+		start := u32(len(Dst.vertices))
+		x0, y0, x1, y1 := Box.x, Box.y, Box.x + Box.w, Box.y + Box.h
+		tl, tr, br, bl := Radii[0], Radii[1], Radii[2], Radii[3]
+		for u in Arc do append(&Dst.vertices, Vertex{{x0 + tl - u.x * tl, y0 + tl - u.y * tl}, UV, Col})
+		for u in Arc do append(&Dst.vertices, Vertex{{x1 - tr + u.y * tr, y0 + tr - u.x * tr}, UV, Col})
+		for u in Arc do append(&Dst.vertices, Vertex{{x1 - br + u.x * br, y1 - br + u.y * br}, UV, Col})
+		for u in Arc do append(&Dst.vertices, Vertex{{x0 + bl - u.y * bl, y1 - bl + u.x * bl}, UV, Col})
+		return start
+	}
+
+	core_col := Color{S.Color.r, S.Color.g, S.Color.b, u8(clamp(peak_a + 0.5, 0, 255))}
+	vtx_needed := (1 if point_core else ring_len) + len(stops) * ring_len
+	idx_needed := (ring_len * 3 if point_core else (ring_len - 2) * 3) + (len(stops) - (1 if point_core else 0)) * ring_len * 6
+	reserve(&List.vertices, len(List.vertices) + vtx_needed)
+	reserve(&List.indices, len(List.indices) + idx_needed)
+
+	idx_before := len(List.indices)
+	prev_ring: u32
+	center_vtx: u32
+	if point_core {
+		center_vtx = u32(len(List.vertices))
+		append(&List.vertices, Vertex{{inner.x, inner.y}, uv, core_col})
+	} else {
+		prev_ring = emit_ring(List, inner, r_inner, arc[:segs + 1], uv, core_col)
+		for j in u32(1) ..< u32(ring_len - 1) {
+			append(&List.indices, prev_ring, prev_ring + j, prev_ring + j + 1)
+		}
+	}
+
+	for stop, si in stops {
+		t := stop.t
+		rt := Rect{
+			x = inner.x + (outer.x - inner.x) * t,
+			y = inner.y + (outer.y - inner.y) * t,
+			w = inner.w + (outer.w - inner.w) * t,
+			h = inner.h + (outer.h - inner.h) * t,
+		}
+		lim := min(rt.w, rt.h) * 0.5
+		radii := [4]f32{
+			clamp(r_inner[0] + (r_outer[0] - r_inner[0]) * t, 0, lim),
+			clamp(r_inner[1] + (r_outer[1] - r_inner[1]) * t, 0, lim),
+			clamp(r_inner[2] + (r_outer[2] - r_inner[2]) * t, 0, lim),
+			clamp(r_inner[3] + (r_outer[3] - r_inner[3]) * t, 0, lim),
+		}
+		col := Color{S.Color.r, S.Color.g, S.Color.b, u8(clamp(peak_a * stop.alpha + 0.5, 0, 255))}
+		curr_ring := emit_ring(List, rt, radii, arc[:segs + 1], uv, col)
+
+		if point_core && si == 0 {
+			for j in u32(0) ..< u32(ring_len) {
+				next := (j + 1) % u32(ring_len)
+				append(&List.indices, center_vtx, curr_ring + j, curr_ring + next)
+			}
+		} else {
+			for j in u32(0) ..< u32(ring_len) {
+				next := (j + 1) % u32(ring_len)
+				quad_indices(List, prev_ring + j, curr_ring + j, curr_ring + next, prev_ring + next)
+			}
+		}
+		prev_ring = curr_ring
+	}
+
+	mesh_command(List, u32(len(List.indices) - idx_before))
+}
+
 // AddCircleGradient appends a filled circle fading across `Colors`, sampled over the box
 // that encloses it.
 AddCircleGradient :: proc(Center: Vec2, Radius: f32, #no_broadcast Colors: Gradient, Segments: int = 0) {
@@ -1186,10 +1353,24 @@ draw_node :: proc(i: u32) #no_bounds_check {
 	parent_clip := list.clip
 
 	// One test decides whether the element paints at all. The border is centered on the
-	// edge, so half of the widest side sits outside the rect.
+	// edge, so half of the widest side sits outside the rect, and a shadow may extend farther.
 	b := n.style.BorderWidth
 	bw := max(b.Left, b.Right, b.Top, b.Bottom) / 2
 	vis_rect := Rect{n.rect.x - bw, n.rect.y - bw, n.rect.w + bw * 2, n.rect.h + bw * 2}
+	if s := n.style.Shadow; s.Color.a > 0 {
+		pad := s.Spread + max(s.Blur, 0) * 0.5
+		sr := Rect{
+			x = n.rect.x + s.Offset.x - pad,
+			y = n.rect.y + s.Offset.y - pad,
+			w = max(n.rect.w + pad * 2, 0),
+			h = max(n.rect.h + pad * 2, 0),
+		}
+		if sr.w > 0 && sr.h > 0 {
+			x0, y0 := min(vis_rect.x, sr.x), min(vis_rect.y, sr.y)
+			x1, y1 := max(vis_rect.x + vis_rect.w, sr.x + sr.w), max(vis_rect.y + vis_rect.h, sr.y + sr.h)
+			vis_rect = {x0, y0, x1 - x0, y1 - y0}
+		}
+	}
 	if has_tr {
 		vis_rect = transform_rect(vis_rect, transform_pivot(n.rect, tr.origin), tr.scale, tr.offset)
 	}
@@ -1197,6 +1378,9 @@ draw_node :: proc(i: u32) #no_bounds_check {
 	corners := n.style.CornerRadius
 
 	if visible {
+		if n.style.Shadow.Color.a > 0 {
+			AddRectShadow(n.rect, n.style.Shadow, corners)
+		}
 		draw_background(n.rect, n.style.Background, corners, n.style.BorderWidth)
 		draw_border(n.rect, n.style.BorderColor, n.style.BorderWidth, corners)
 	}
@@ -1206,8 +1390,10 @@ draw_node :: proc(i: u32) #no_bounds_check {
 	clip := n.config.Clip || scrolls(n, .Vertical) || scrolls(n, .Horizontal)
 	if clip do PushClipRect(inner_rect(n, n.rect, n.strips))
 
-	switch &content in n.content {
-	case TextContent: {
+	switch n.content_kind {
+	case .None:
+	case .Text: {
+		content := &state.texts[n.content_idx]
 		text_lines := content.lines
 		if len(text_lines) == 0 do break
 
@@ -1276,14 +1462,16 @@ draw_node :: proc(i: u32) #no_bounds_check {
 			}
 		}
 	}
-	case ImageContent: {
+	case .Image: {
+		content := &state.images[n.content_idx]
 		inner := inner_rect(n, n.rect, n.strips)
 		if !RectOverlaps(inner, list.clip) do break
 
 		rect, uv0, uv1 := fit_image(inner, {content.handle.Width, content.handle.Height}, content.fit)
 		AddImage(rect, content.handle, content.tint, uv0, uv1)
 	}
-	case CustomContent: {
+	case .Custom: {
+		content := &state.customs[n.content_idx]
 		if visible {
 			user: rawptr
 			if content.Size > 0 {

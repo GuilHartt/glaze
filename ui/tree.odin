@@ -89,39 +89,54 @@ Screen :: struct {
 
 @(private)
 State :: struct {
-	screen:       Screen,
-	frame:        u32,
-	clicks:       [MouseButton]Click,
-	hover_ids:    [dynamic]ElementId,
-	hover_owner:  ElementId,
-	press_ids:    [MouseButton]ElementId,
-	press_pos:    [MouseButton]Vec2,
-	click_ids:    [MouseButton]ElementId,
+	// Frame & viewport
+	screen:                Screen,
+	frame:                 u32,
+	in_frame:              bool,
+	animating:             bool,
+	cursor:                CursorIcon,
+
+	// Pointer, clicks & capture
+	clicks:                [MouseButton]Click,
+	hover_ids:             [dynamic]ElementId,
+	hover_owner:           ElementId,
+	press_ids:             [MouseButton]ElementId,
+	press_pos:             [MouseButton]Vec2,
+	click_ids:             [MouseButton]ElementId,
+	press_released:        bool,
+	cur_capture:           Capture,
+	prev_capture:          Capture,
+
+	// Focus, scrolling & drag-and-drop
 	focus_id:              ElementId,
 	focus_visible:         bool,
 	tab_claim:             ElementId,
 	drag:                  ScrollDrag,
 	drag_drop:             DragDrop,
-	cur_capture:           Capture,
-	prev_capture:          Capture,
-	in_frame:              bool,
-	press_released:        bool,
+
+	// Popups & persistent storage
+	popups:                [dynamic]PopupEntry,
 	popup_dismissed_mouse: bool,
 	popup_dismissed_key:   bool,
-	cursor:                CursorIcon,
-	storage:      StorageTable,
-	prev:         [dynamic]Placement,
-	published:    u32,
+	storage:               StorageTable,
+
+	// Published previous-frame layout (O(1) lookup via prev_index)
+	prev:                  [dynamic]Placement,
+	prev_index:            map[ElementId]u32,
+
+	// Current-frame tree, sparse payloads & layout scratch
 	nodes:                 [dynamic]Node,
+	node_index:            map[ElementId]u32,
 	scopes:                [dynamic]Scope,
 	last_id:               ElementId,
-	floats:       [dynamic]Float,
-	transforms:   [dynamic]NodeTransform,
-	popups:       [dynamic]PopupEntry,
-	flexes:       [dynamic]Flex,
-	bars:         [dynamic]ScrollbarStyle,
-	user_data:    [dynamic]u8,
-	animating:    bool,
+	floats:                [dynamic]Float,
+	transforms:            [dynamic]NodeTransform,
+	texts:                 [dynamic]TextContent,
+	images:                [dynamic]ImageContent,
+	customs:               [dynamic]CustomContent,
+	flexes:                [dynamic]Flex,
+	bars:                  [dynamic]ScrollbarStyle,
+	user_data:             [dynamic]u8,
 }
 
 @(private)
@@ -190,10 +205,14 @@ Begin :: proc() {
 	focus_begin()
 	scroll_update()
 	clear(&state.nodes)
+	clear(&state.node_index)
 	clear(&state.scopes)
 	state.last_id = 0
 	clear(&state.floats)
 	clear(&state.transforms)
+	clear(&state.texts)
+	clear(&state.images)
+	clear(&state.customs)
 	clear(&state.bars)
 	clear(&state.user_data)
 	label_purge()
@@ -231,15 +250,29 @@ End :: proc() {
 // Row/Column/Floating for the common cases.
 OpenNode :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, Direction: Direction = .Row, loc := #caller_location) -> ElementId {
 	parent := &state.scopes[len(state.scopes)-1]
+	parent_node := current_parent()
 	node_id := id_mix(parent.id, site_id(loc))
 
 	// A node inherits the bar style of the one it is declared in, so an override covers a whole subtree
 	// and a node that sets nothing of its own keeps the parent's or the global one.
 	bar := bar_slot(scrollbar_style)
-	if parent.node != NO_NODE do bar = state.nodes[parent.node].bar
+	if parent_node != NO_NODE do bar = state.nodes[parent_node].bar
 
 	idx := u32(len(state.nodes))
-	append(&state.nodes, Node{id = node_id, config = Config, style = Style, bar = bar, direction = Direction})
+	when ODIN_DEBUG {
+		if prev_idx, dup := state.node_index[node_id]; dup {
+			report(fmt.tprintf("ui: duplicate element id at node %v and node %v", prev_idx, idx))
+		}
+	}
+	state.node_index[node_id] = idx
+	append(&state.nodes, Node{
+		id        = node_id,
+		parent    = parent_node,
+		bar       = bar,
+		direction = Direction,
+		config    = Config,
+		style     = Style,
+	})
 	append(&state.scopes, Scope{id = node_id, node = idx})
 	state.last_id = node_id
 	return node_id
@@ -298,11 +331,12 @@ SetTextStyle :: proc(Element: ElementId, Style: LabelStyle) {
 	}
 
 	n := &state.nodes[i]
-	content, ok := &n.content.(TextContent)
-	if !ok {
+	if n.content_kind != .Text {
 		report("ui: SetTextStyle on an element that does not hold text")
 		return
 	}
+
+	content := &state.texts[n.content_idx]
 
 	content.color = Style.Color.? or_else {255, 255, 255, 255}
 	content.size = Style.Size.? or_else 16
@@ -328,6 +362,7 @@ FirstChild :: proc(Element: ElementId = 0) -> ElementId {
 	i := node_of(target_id(Element))
 	if i == NO_NODE do return 0
 	end := state.nodes[i].subtree_end
+	if end == 0 do end = u32(len(state.nodes))
 	if end <= i + 1 || int(end) > len(state.nodes) do return 0
 	for c := i + 1; c < end; c = next_sibling(c) {
 		if !state.nodes[c].floating do return state.nodes[c].id
@@ -340,12 +375,10 @@ FirstChild :: proc(Element: ElementId = 0) -> ElementId {
 NextSibling :: proc(Element: ElementId = 0) -> ElementId {
 	i := node_of(target_id(Element))
 	if i == NO_NODE || i == 0 do return 0
+	parent_idx := state.nodes[i].parent
 	end := u32(len(state.nodes))
-	for j := int(i) - 1; j >= 0; j -= 1 {
-		if state.nodes[j].subtree_end > i {
-			end = state.nodes[j].subtree_end
-			break
-		}
+	if parent_idx != NO_NODE && state.nodes[parent_idx].subtree_end != 0 {
+		end = state.nodes[parent_idx].subtree_end
 	}
 	for c := next_sibling(i); c < end; c = next_sibling(c) {
 		if !state.nodes[c].floating do return state.nodes[c].id
@@ -353,47 +386,48 @@ NextSibling :: proc(Element: ElementId = 0) -> ElementId {
 	return 0
 }
 
-// published_rect returns the rect the last finished layout gave `Element`, and whether it was found. The frame
-// being declared is not laid out yet, so the answer is always the previous one.
+// published_placement returns the placement the last finished layout gave `Element`, in O(1).
 @(private)
-published_rect :: proc(Element: ElementId) -> (rect: Rect, ok: bool) {
-	#reverse for &prev in state.prev {
-		if prev.frame == state.published && prev.id == Element do return prev.rect, true
+published_placement :: proc(Element: ElementId) -> (p: Placement, ok: bool) {
+	if idx, found := state.prev_index[Element]; found {
+		return state.prev[idx], true
 	}
 	return {}, false
+}
+
+// published_rect returns the rect the last finished layout gave `Element`, and whether it was found.
+@(private)
+published_rect :: proc(Element: ElementId) -> (rect: Rect, ok: bool) {
+	p, found := published_placement(Element)
+	return p.rect, found
 }
 
 // ContentSize returns the size the content of an element took, as the last finished layout measured it: the
 // text, the children, or the image. It has no position and no padding. An `Element` of 0 targets the last
 // element declared.
 ContentSize :: proc(Element: ElementId = 0) -> Vec2 {
-	content, _ := published_content(target_id(Element))
-	return content
+	p, _ := published_placement(target_id(Element))
+	return p.content
 }
 
 // ContentExtent returns how far the content of `Element` reached past its box on each axis, as the last
 // finished layout measured it. Zero means it fit. An `Element` of 0 targets the last element declared.
 ContentExtent :: proc(Element: ElementId = 0) -> Vec2 {
-	content, found := published_content(target_id(Element))
+	target := target_id(Element)
+	p, found := published_placement(target)
 	if !found do return {}
 
-	box := ContentRect(Element)
-	over := content - Vec2{box.w, box.h}
+	box := p.rect
+	if i := node_of(target); i != NO_NODE {
+		box = inner_rect(&state.nodes[i], p.rect, p.strips)
+	}
+	over := p.content - Vec2{box.w, box.h}
 
 	// Half a pixel of slack, the same the clip uses, so a rounding error does not read as an overflow.
 	return {
 		over.x if over.x > 0.5 else 0,
 		over.y if over.y > 0.5 else 0,
 	}
-}
-
-// published_placement returns the placement the last finished layout gave `Element`, and whether it was found.
-@(private)
-published_placement :: proc(Element: ElementId) -> (p: Placement, ok: bool) {
-	#reverse for &prev in state.prev {
-		if prev.frame == state.published && prev.id == Element do return prev, true
-	}
-	return {}, false
 }
 
 // ContentRect returns the rect the children of `Element` are placed in: its rect inside the padding, the
@@ -408,18 +442,17 @@ ContentRect :: proc(Element: ElementId = 0) -> Rect {
 	i := node_of(target)
 	if i == NO_NODE do return prev.rect
 
-	n := &state.nodes[i]
-	return inner_rect(n, prev.rect, prev.strips)
+	return inner_rect(&state.nodes[i], prev.rect, prev.strips)
 }
 
-// published_content returns the content size the last finished layout measured for `Element`, and whether it
-// was found.
-@(private)
-published_content :: proc(Element: ElementId) -> (size: Vec2, ok: bool) {
-	#reverse for &prev in state.prev {
-		if prev.frame == state.published && prev.id == Element do return prev.content, true
-	}
-	return {}, false
+// MakeId derives a stable ElementId from the current scope and call site (plus an optional `Seed`)
+// without adding a node to the layout tree. Useful for triggerless popups, `Storage`, or animations
+// evaluated before opening a container.
+MakeId :: proc(Seed: u32 = 0, loc := #caller_location) -> ElementId {
+	parent := &state.scopes[len(state.scopes)-1]
+	id := id_mix(parent.id, site_id(loc))
+	if Seed != 0 do id = id_mix(id, Seed)
+	return id
 }
 
 // PushId opens a new id scope, so the elements inside derive their ids from a fresh seed instead of
@@ -542,7 +575,10 @@ float_node :: proc(parent: u32, Anchor: Anchor, Offset: Vec2, Pivot: Vec2) #no_b
 // is the box, and `Style` paints it and the text inside.
 Label :: proc(Text: string, Config: ElementConfig = {}, Style: LabelStyle = {}, loc := #caller_location) -> ElementId #no_bounds_check {
 	node_id := OpenNode({base = Config}, Style.Box, loc = loc)
-	state.nodes[len(state.nodes)-1].content = TextContent{
+	n := &state.nodes[len(state.nodes)-1]
+	n.content_kind = .Text
+	n.content_idx = u32(len(state.texts))
+	append(&state.texts, TextContent{
 		text      = Text,
 		font      = Style.Font,
 		color     = Style.Color.? or_else {255, 255, 255, 255},
@@ -552,7 +588,7 @@ Label :: proc(Text: string, Config: ElementConfig = {}, Style: LabelStyle = {}, 
 		ellipsis  = Style.Ellipsis,
 		align     = Style.TextAlign,
 		valign    = Style.VerticalAlign,
-	}
+	})
 	CloseNode()
 	return node_id
 }
@@ -561,11 +597,14 @@ Label :: proc(Text: string, Config: ElementConfig = {}, Style: LabelStyle = {}, 
 // size, and `Style` paints the box and the texture.
 Image :: proc(Handle: Texture, Config: ElementConfig = {}, Style: ImageStyle = {}, loc := #caller_location) -> ElementId #no_bounds_check {
 	node_id := OpenNode({base = Config}, Style.Box, loc = loc)
-	state.nodes[len(state.nodes)-1].content = ImageContent{
+	n := &state.nodes[len(state.nodes)-1]
+	n.content_kind = .Image
+	n.content_idx = u32(len(state.images))
+	append(&state.images, ImageContent{
 		handle = Handle,
 		tint   = Style.Tint.? or_else {255, 255, 255, 255},
 		fit    = Style.Fit,
-	}
+	})
 	CloseNode()
 	return node_id
 }
@@ -612,7 +651,10 @@ Custom :: proc(
 		}
 	}
 
-	state.nodes[len(state.nodes) - 1].content = content
+	n := &state.nodes[len(state.nodes) - 1]
+	n.content_kind = .Custom
+	n.content_idx = u32(len(state.customs))
+	append(&state.customs, content)
 	CloseNode()
 	return node_id
 }

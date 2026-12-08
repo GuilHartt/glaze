@@ -146,6 +146,13 @@ WrapText :: proc(
 	if MaxLines > 0 && len(lines) > int(MaxLines) && MaxWidth > 0 {
 		resize(&lines, int(MaxLines))
 		cut(&lines[len(lines) - 1], src, MaxWidth * scale, space, scale, Ellipsis)
+	} else if Ellipsis && MaxWidth > 0 {
+		max_px := MaxWidth * scale
+		for &line in lines {
+			if line.Width * scale > max_px + 0.5 {
+				cut(&line, src, max_px, space, scale, true)
+			}
+		}
 	}
 	return lines[:]
 }
@@ -257,10 +264,23 @@ cut :: proc(line: ^Line, Source: string, MaxWidth, Space, Scale: f32, Ellipsis: 
 		w := measure(Source[cursor:end])
 		gap := Space if fit > start else 0
 		if fit > start && width + gap + w > room do break
+		if fit == start && w > room do break
 
 		width += gap + w
 		fit = end
 		cursor = end + 1
+	}
+
+	// Single word wider than the available room: fall back to UTF-8 rune-boundary truncation.
+	if fit == start {
+		for byte_i := start + 1; byte_i <= len(Source); byte_i += 1 {
+			if byte_i < len(Source) && (Source[byte_i] & 0xC0) == 0x80 do continue
+			if Source[byte_i - 1] == '\n' do break
+			w := measure(Source[start:byte_i])
+			if w > room do break
+			fit = byte_i
+			width = w
+		}
 	}
 
 	line.End, line.Width = u32(fit), (width + tail) / Scale

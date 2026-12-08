@@ -17,6 +17,8 @@ Justify :: enum u8 {
 	Center,
 	End,
 	SpaceBetween,
+	SpaceAround,
+	SpaceEvenly,
 }
 
 // Align places the children along the container's cross axis.
@@ -107,7 +109,7 @@ RectOverlaps :: #force_inline proc "contextless" (A, B: Rect) -> bool {
 }
 
 // Placement is where the last finished layout left one element: its id, its parent node, its
-// rect, the size its content took, and the frame it was placed in, at the index the node had.
+// rect, the size its content took, and its scroll strips, at the index the node had.
 @(private)
 Placement :: struct {
 	id:      ElementId,
@@ -115,7 +117,6 @@ Placement :: struct {
 	rect:    Rect,
 	content: Vec2,
 	strips:  bit_set[ScrollAxis],
-	frame:   u32,
 }
 
 // prev_at returns the entry for node `i`, or zero before any layout has finished.
@@ -125,12 +126,27 @@ prev_at :: proc(i: u32) -> Placement #no_bounds_check {
 	return state.prev[i]
 }
 
+// ContentKind tags which sparse content array `Node.content_idx` indexes, or `None` for containers.
+@(private)
+ContentKind :: enum u8 {
+	None,
+	Text,
+	Image,
+	Custom,
+}
+
+// Node is one element in the flat DFS pre-order tree. Hot layout and traversal fields sit at the
+// front, while sparse arrays hold leaf payloads (`texts`, `images`, `customs`), scroll bar styles,
+// and paint transforms so plain containers pay zero overhead for them.
 @(private)
 Node :: struct {
-	config:       ContainerConfig,
-	style:        BoxStyle,
+	id:           ElementId,
+	parent:       u32,
+	subtree_end:  u32,
 	bar:          u32,
 	transform:    u32, // 1-based index into state.transforms, 0 means none
+	content_idx:  u32,
+	content_kind: ContentKind,
 	direction:    Direction,
 	floating:     bool,
 	strips:       bit_set[ScrollAxis],
@@ -138,9 +154,8 @@ Node :: struct {
 	content_size: Vec2,
 	rect:         Rect,
 	clip:         Rect,
-	content:      Content,
-	id:           ElementId,
-	subtree_end:  u32,
+	config:       ContainerConfig,
+	style:        BoxStyle,
 }
 
 // bar_style returns the scroll bar style node `n` ended up with. It is a slot in the frame's table, so a
@@ -188,13 +203,6 @@ CustomContent :: struct {
 	Size:   u32,
 }
 
-@(private)
-Content :: union {
-	TextContent,
-	ImageContent,
-	CustomContent,
-}
-
 // A layout axis is a ScrollAxis: Horizontal is X and Vertical is Y. A Row lays its
 // children out along X and a Column along Y, and the other axis is the cross axis.
 
@@ -220,12 +228,10 @@ next_sibling :: #force_inline proc(i: u32) -> u32 #no_bounds_check {
 	return state.nodes[i].subtree_end
 }
 
-// node_of returns the node with `ElementId`, or NO_NODE when the frame has no such element.
+// node_of returns the node with `ElementId` in O(1), or NO_NODE when the frame has no such element.
 @(private)
 node_of :: proc(id: ElementId) -> u32 #no_bounds_check {
-	#reverse for &n, i in state.nodes {
-		if n.id == id do return u32(i)
-	}
+	if idx, ok := state.node_index[id]; ok do return idx
 	return NO_NODE
 }
 
@@ -274,36 +280,38 @@ Flex :: struct {
 }
 
 // collect_flex gathers the direct children of node i into the reused scratch, recording each
-// one's base size along `A` and its flexibility there.
+// one's base size along `A`, its flexibility, and the total base sum.
 @(private="file")
-collect_flex :: proc(i: u32, A: ScrollAxis) -> []Flex #no_bounds_check {
+collect_flex :: proc(i: u32, A: ScrollAxis) -> (items: []Flex, base_sum: f32) #no_bounds_check {
 	n := &state.nodes[i]
 	clear(&state.flexes)
 	for c := i + 1; c < n.subtree_end; c = next_sibling(c) {
 		child := &state.nodes[c]
 		if child.floating do continue
 		s := sizing_of(child.config, A)
+		base := along(child.base, A)
+		base_sum += base
 		append(&state.flexes, Flex{
 			node   = c,
-			base   = along(child.base, A),
+			base   = base,
 			grow   = s.Grow,
 			shrink = s.Shrink,
 			min    = s.Min,
 			max    = s.Max,
 		})
 	}
-	return state.flexes[:]
+	return state.flexes[:], base_sum
 }
 
 // flex_weight is an item's claim on the free space: its grow on a surplus, its shrink scaled
 // by its base on a deficit.
 @(private="file")
-flex_weight :: #force_inline proc(it: Flex, free: f32) -> f32 {
-	return it.grow if free > 0 else it.shrink * it.base
+flex_weight :: #force_inline proc(it: Flex, growing: bool) -> f32 {
+	return it.grow if growing else it.shrink * it.base
 }
 
 // resolve_flex distributes the leftover `free` main-axis space among the items. An item that
-// reaches its min or max is frozen at that bound and the rest is re-shared.
+// reaches its floor (max(min, 0)) or max is frozen at that bound and the rest is re-shared.
 @(private="file")
 resolve_flex :: proc(items: []Flex, free: f32) {
 	for &it in items {
@@ -312,20 +320,22 @@ resolve_flex :: proc(items: []Flex, free: f32) {
 	}
 	remaining := free
 	if remaining == 0 do return
+	growing := free > 0
 
 	for {
 		total: f32
 		for it in items {
-			if !it.frozen do total += flex_weight(it, remaining)
+			if !it.frozen do total += flex_weight(it, growing)
 		}
-		if total == 0 do break
+		if total <= 0 do break
 
 		froze := false
 		for &it in items {
 			if it.frozen do continue
-			target := it.base + remaining * flex_weight(it, remaining) / total
-			if it.min != 0 && target < it.min {
-				it.size = it.min
+			target := it.base + remaining * flex_weight(it, growing) / total
+			lo := max(it.min, 0)
+			if target < lo {
+				it.size = lo
 			} else if it.max != 0 && target > it.max {
 				it.size = it.max
 			} else {
@@ -367,9 +377,22 @@ padding_origin :: proc(i: u32) -> Vec2 #no_bounds_check {
 @(private="file")
 justify :: proc(j: Justify, free: f32, count: int) -> (offset, gap: f32) {
 	#partial switch j {
-	case .Center:       offset = free / 2
-	case .End:          offset = free
-	case .SpaceBetween: if count > 1 do gap = free / f32(count - 1)
+	case .Center:
+		offset = free / 2
+	case .End:
+		offset = free
+	case .SpaceBetween:
+		if count > 1 && free > 0 do gap = free / f32(count - 1)
+	case .SpaceAround:
+		if count > 0 && free > 0 {
+			gap = free / f32(count)
+			offset = gap * 0.5
+		}
+	case .SpaceEvenly:
+		if count > 0 && free > 0 {
+			gap = free / f32(count + 1)
+			offset = gap
+		}
 	}
 	return
 }
@@ -397,12 +420,25 @@ cross_size :: proc(n: ^Node, child: ^Node, space: f32, A: ScrollAxis) -> f32 {
 	size := along(child.base, A)
 	if s.Grow > 0 || (n.config.Align == .Stretch && s.Kind == .Fit) {
 		size = space
-	} else if text, ok := &child.content.(TextContent); ok && text.wrap != .None && s.Kind == .Fit {
-		size = min(size, space)
+	} else if child.content_kind == .Text && s.Kind == .Fit {
+		text := &state.texts[child.content_idx]
+		if text.wrap != .None || text.ellipsis {
+			size = min(size, space)
+		}
 	}
 	if s.Min != 0 do size = max(size, s.Min)
 	if s.Max != 0 do size = min(size, s.Max)
 	return size
+}
+
+// float_size resolves a floating node's size along one axis: `Grow > 0` (`Fill` / `Grow`) fills
+// the viewport along that axis (bounded by `Min`/`Max`), while fixed/fit nodes use their base size.
+@(private="file")
+float_size :: #force_inline proc(s: Sizing, base, viewport: f32) -> f32 {
+	v := viewport if s.Grow > 0 else base
+	if s.Min != 0 do v = max(v, s.Min)
+	if s.Max != 0 do v = min(v, s.Max)
+	return v
 }
 
 // measure_width gives every node its intrinsic width, bottom up. A text leaf measures
@@ -410,23 +446,24 @@ cross_size :: proc(n: ^Node, child: ^Node, space: f32, A: ScrollAxis) -> f32 {
 // and takes the widest one in a Column. Walking the flat array backwards visits each node
 // after its whole subtree, which is the order the answer needs.
 @(private="file")
-measure_width :: proc() #no_bounds_check {
+measure_width :: proc(ViewportW: f32) #no_bounds_check {
 	#reverse for &n, i in state.nodes {
 		n.strips = {}
 		if strip_reserved(&n, .Vertical) do n.strips += {.Vertical}
 		if strip_reserved(&n, .Horizontal) do n.strips += {.Horizontal}
 
-		switch &content in n.content {
-		case TextContent:
-			n.content_size, content.lines = label_measure(content, 0)
-		case CustomContent:
-		case ImageContent: {
+		switch n.content_kind {
+		case .Text:
+			text := &state.texts[n.content_idx]
+			n.content_size, text.lines = label_measure(text^, 0)
+		case .Custom:
+		case .Image:
+			img := &state.images[n.content_idx]
 			n.content_size = {
-				content.handle.Width  / state.screen.dpi,
-				content.handle.Height / state.screen.dpi,
+				img.handle.Width  / state.screen.dpi,
+				img.handle.Height / state.screen.dpi,
 			}
-		}
-		case: {
+		case .None:
 			sum, widest: f32
 			count := 0
 			for c := u32(i) + 1; c < n.subtree_end; c = next_sibling(c) {
@@ -438,9 +475,8 @@ measure_width :: proc() #no_bounds_check {
 			}
 			n.content_size.x = sum + gaps(&n, count) if n.direction == .Row else widest
 		}
-		}
 		n.base.x = resolve_axis(n.config.Width, n.content_size.x + inset(&n).x)
-		if n.floating do n.rect.w = n.base.x
+		if n.floating do n.rect.w = float_size(n.config.Width, n.base.x, ViewportW)
 	}
 }
 
@@ -456,9 +492,7 @@ resolve_width :: proc(Width: f32) #no_bounds_check {
 
 		space := children_space(&n, .Horizontal, max(n.rect.w - inset(&n).x, 0))
 		if n.direction == .Row {
-			items := collect_flex(u32(i), .Horizontal)
-			base_sum: f32
-			for it in items do base_sum += it.base
+			items, base_sum := collect_flex(u32(i), .Horizontal)
 			resolve_flex(items, space - base_sum - gaps(&n, len(items)))
 			for it in items do state.nodes[it.node].rect.w = it.size
 		} else {
@@ -472,20 +506,19 @@ resolve_width :: proc(Width: f32) #no_bounds_check {
 }
 
 // measure_height gives every node its intrinsic height, bottom up, once every width is final.
-// A wrapping text breaks its lines against the width it was given. Like measure_width, it walks
+// Wrapping or ellipsis text breaks against the width it was given. Like measure_width, it walks
 // the array backwards so each child is measured before the parent that reads it.
 @(private="file")
-measure_height :: proc() #no_bounds_check {
+measure_height :: proc(ViewportH: f32) #no_bounds_check {
 	#reverse for &n, i in state.nodes {
-		switch &content in n.content {
-		case TextContent: {
-			if content.wrap != .None || content.max_lines > 0 {
-				n.content_size, content.lines = label_measure(content, max(n.rect.w - inset(&n).x, 0))
+		switch n.content_kind {
+		case .Text:
+			text := &state.texts[n.content_idx]
+			if text.wrap != .None || text.max_lines > 0 || text.ellipsis {
+				n.content_size, text.lines = label_measure(text^, max(n.rect.w - inset(&n).x, 0))
 			}
-		}
-		case ImageContent:
-		case CustomContent:
-		case: {
+		case .Image, .Custom:
+		case .None:
 			sum, tallest: f32
 			count := 0
 			for c := u32(i) + 1; c < n.subtree_end; c = next_sibling(c) {
@@ -497,19 +530,24 @@ measure_height :: proc() #no_bounds_check {
 			}
 			n.content_size.y = sum + gaps(&n, count) if n.direction == .Column else tallest
 		}
-		}
 		n.base.y = resolve_axis(n.config.Height, n.content_size.y + inset(&n).y)
-		if n.floating do n.rect.h = n.base.y
+		if n.floating do n.rect.h = float_size(n.config.Height, n.base.y, ViewportH)
 	}
 }
 
-// arrange places node i and its subtree, top-down. `parent` is the node it was declared in,
-// recorded for the interaction chain and EnsureVisible; the pass also writes the scroll bar
-// state the next frame's Auto answers come from.
+// arrange places node i and its subtree, top-down, publishing each node's Placement and O(1)
+// prev_index entry, and persisting Auto scroll bar strips for the next frame.
 @(private="file")
-arrange :: proc(i: u32, parent: u32) #no_bounds_check {
+arrange :: proc(i: u32) #no_bounds_check {
 	n := &state.nodes[i]
-	state.prev[i] = Placement{id = n.id, parent = parent, rect = n.rect, strips = n.strips, frame = state.frame}
+	state.prev[i] = Placement{
+		id      = n.id,
+		parent  = n.parent,
+		rect    = n.rect,
+		content = n.content_size,
+		strips  = n.strips,
+	}
+	state.prev_index[n.id] = i
 	if i + 1 >= n.subtree_end do return
 
 	// The node is rebuilt every frame, so the answer Auto needs has to survive outside it, and
@@ -518,9 +556,6 @@ arrange :: proc(i: u32, parent: u32) #no_bounds_check {
 		Storage(n.id, bit_set[ScrollAxis])^ = strips(n, n.content_size)
 	}
 	arrange_children(i, inner_rect(n, n.rect, n.strips))
-
-	// The children have their rects now, so the entry carries the content size the next frame reads.
-	state.prev[i].content = n.content_size
 }
 
 // arrange_children sizes the children of node i along its main axis, where a Column
@@ -535,26 +570,24 @@ arrange_children :: proc(i: u32, inner: Rect) #no_bounds_check {
 	space_main := children_space(n, main, along({inner.w, inner.h}, main))
 	space_cross := children_space(n, cross, along({inner.w, inner.h}, cross))
 
+	used: f32
+	count := 0
 	if main == .Vertical {
-		items := collect_flex(i, .Vertical)
-		base_sum: f32
-		for it in items do base_sum += it.base
+		items, base_sum := collect_flex(i, .Vertical)
 		resolve_flex(items, space_main - base_sum - gaps(n, len(items)))
-		for it in items do state.nodes[it.node].rect.h = it.size
+		for it in items {
+			state.nodes[it.node].rect.h = it.size
+			used += it.size
+		}
+		count = len(items)
 	} else {
 		for c := i + 1; c < n.subtree_end; c = next_sibling(c) {
 			child := &state.nodes[c]
 			if child.floating do continue
 			child.rect.h = cross_size(n, child, space_cross, .Vertical)
+			used += child.rect.w
+			count += 1
 		}
-	}
-
-	used: f32
-	count := 0
-	for c := i + 1; c < n.subtree_end; c = next_sibling(c) {
-		if state.nodes[c].floating do continue
-		used += size_along(state.nodes[c].rect, main)
-		count += 1
 	}
 	used += gaps(n, count)
 	offset, extra := justify(n.config.Justify, space_main - used, count)
@@ -584,7 +617,7 @@ arrange_children :: proc(i: u32, inner: Rect) #no_bounds_check {
 		child.rect.x = inner.x + pos.x - scroll.x
 		child.rect.y = inner.y + pos.y - scroll.y
 		cursor += size_along(child.rect, main) + n.config.Gap + extra
-		arrange(c, i)
+		arrange(c)
 	}
 }
 
@@ -623,7 +656,7 @@ place_floats :: proc() #no_bounds_check {
 		at := origin + f.offset - f.pivot * extent
 		n.rect.x = clamp(at.x, 0, max(viewport.x - extent.x, 0))
 		n.rect.y = clamp(at.y, 0, max(viewport.y - extent.y, 0))
-		arrange(f.node, f.parent)
+		arrange(f.node)
 	}
 }
 
@@ -635,35 +668,13 @@ place_floats :: proc() #no_bounds_check {
 layout :: proc() {
 	size := viewport_size()
 	resize(&state.prev, len(state.nodes))
+	clear(&state.prev_index)
 
-	measure_width()
+	measure_width(size.x)
 	resolve_width(size.x)
-	measure_height()
+	measure_height(size.y)
 	state.nodes[0].rect = Rect{0, 0, size.x, size.y}
-	arrange(0, NO_NODE)
+	arrange(0)
 	place_floats()
-	state.published = state.frame
-
-	when ODIN_DEBUG {
-		check_ids()
-	}
-}
-
-// check_ids reports two nodes that landed on the same id. A `-debug` diagnostic: it costs a map
-// and a pass over every node, and ids are a 32-bit hash, so a collision is possible but rare.
-when ODIN_DEBUG {
-	@(private)
-	check_ids :: proc() {
-		seen: map[ElementId]u32
-		defer delete(seen)
-
-		for &n, i in state.nodes {
-			if previous, ok := seen[n.id]; ok {
-				report(fmt.tprintf("ui: duplicate element id at node %v and node %v", previous, i))
-				return
-			}
-			seen[n.id] = u32(i)
-		}
-	}
 }
 
