@@ -11,13 +11,13 @@ TooltipPlacement :: enum u8 {
 	Left,
 }
 
-// TooltipConfig overrides tooltip behavior for a single call: hover delay, wrap width, placement,
-// and whether hovering a disabled (`Hit = .Ignore`) element still triggers the tooltip.
+// TooltipConfig configures a tooltip's delay, max width, placement, and container layout.
 TooltipConfig :: struct {
-	Delay:         Maybe(f32),
-	MaxWidth:      Maybe(f32),
-	Placement:     TooltipPlacement,
-	AllowDisabled: bool,
+	using container: ContainerConfig,
+	Delay:           Maybe(f32),
+	MaxWidth:        Maybe(f32),
+	Placement:       TooltipPlacement,
+	AllowDisabled:   bool,
 }
 
 // TooltipStyle paints a tooltip box and defines its default delay, offsets, and wrap width.
@@ -55,9 +55,7 @@ Tooltip :: proc(
 	}
 }
 
-// TooltipBox opens a floating tooltip container for `Element` (defaulting to the last element or
-// widget declared) when its hover delay has elapsed, so any Glaze widgets can be placed inside,
-// as `if TooltipBox() { ... }`.
+// TooltipBox opens a floating tooltip container for `Element` (defaulting to `LastId()`) after hover delay.
 @(require_results, deferred_out = close_tooltip)
 TooltipBox :: proc(
 	Config:    TooltipConfig = {},
@@ -120,8 +118,18 @@ TooltipBox :: proc(
 	}
 
 	max_w := Config.MaxWidth.? or_else style.MaxWidth
-	width := ui.Sizing{Kind = .Fit, Max = max_w}
-	tip_id := ui.OpenFloating(anchor, offset, pivot, {Width = width, Height = ui.Fit(), Pad = style.Pad, Gap = style.Gap, Hit = .Ignore}, style.Box, Direction, loc)
+	width := Config.Width.? or_else ui.Sizing{Kind = .Fit, Max = max_w}
+	height := Config.Height.? or_else ui.Fit()
+	tip_id := ui.OpenFloating(anchor, offset, pivot, {
+		Width   = width,
+		Height  = height,
+		Pad     = style.Pad,
+		Gap     = Config.Gap.? or_else style.Gap,
+		Justify = Config.Justify,
+		Align   = Config.Align,
+		Scroll  = Config.Scroll,
+		Hit     = .Ignore,
+	}, style.Box, Direction, loc)
 
 	t := ui.Animate(f32(1), 0.12, .OutCubic, From = f32(0), Element = tip_id, Seed = u32(target))
 	if t < 0.9999 {

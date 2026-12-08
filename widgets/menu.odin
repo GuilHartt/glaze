@@ -291,7 +291,7 @@ open_submenu :: proc(
 	rect := ui.ElementRect(row_id)
 	offset := ui.Vec2{rect.x + rect.w + Style.SubGap, rect.y - Style.PanelPad.Top}
 	min_w := Config.MinWidth.? or_else Style.MinWidth
-	ui.PushId(u32(row_id))
+	ui.PushId(row_id)
 	panel_id := ui.OpenFloating(
 		ui.AnchorKind.Root,
 		offset,
@@ -369,7 +369,7 @@ open_menu_popup :: proc(
 	}
 
 	min_w := Config.MinWidth.? or_else max(Style.MinWidth, rect.w)
-	ui.PushId(u32(Trigger))
+	ui.PushId(Trigger)
 	if !ui.OpenPopup(
 		Trigger,
 		ui.AnchorKind.Root,

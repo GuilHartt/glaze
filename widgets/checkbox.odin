@@ -7,6 +7,7 @@ import ui "../ui"
 CheckboxStyle :: struct {
 	using common: WidgetStyle,
 	Box:          [WidgetState]ui.BoxStyle,
+	BoxChecked:   [WidgetState]ui.BoxStyle,
 	Check:        [WidgetState]ui.Color,
 	Metric:       f32,
 	Gap:          f32,
@@ -38,13 +39,19 @@ Checkbox :: proc(
 			Size  = style.Metric,
 			T     = t,
 		}
+		target_box := style.Box[state]
+		if Checked^ && style.BoxChecked[state] != {} {
+			target_box = style.BoxChecked[state]
+		}
 		ui.Custom(
 			draw_checkbox,
 			Config = {Width = ui.Fixed(style.Metric), Height = ui.Fixed(style.Metric), Hit = .Pass},
-			Style  = ui.Animate(style.Box[state], ANIM_FAST, Element = element),
+			Style  = ui.Animate(target_box, ANIM_FAST, Element = element),
 			User   = box,
 		)
-		ui.Label(Text, {Hit = .Ignore}, {Color = ui.Animate(style.Text[state], ANIM_FAST, Element = element), Size = style.FontSize, Font = style.Font})
+		if len(Text) > 0 {
+			ui.Label(Text, {Hit = .Ignore}, {Color = ui.Animate(style.Text[state], ANIM_FAST, Element = element), Size = style.FontSize, Font = style.Font})
+		}
 
 		return changed
 	}

@@ -33,6 +33,16 @@ WidgetConfig :: struct {
 	Focusable:     Maybe(bool),
 }
 
+// ContainerConfig is what container widgets (`TreeNode`, `TreeItem`, `TabBar`, `Modal`, `TooltipBox`)
+// share: `WidgetConfig` plus layout spacing, alignment, and scrolling for the container they open.
+ContainerConfig :: struct {
+	using widget: WidgetConfig,
+	Gap:          Maybe(f32),
+	Justify:      ui.Justify,
+	Align:        ui.Align,
+	Scroll:       ui.Scroll,
+}
+
 // SliderConfig is what a slider takes besides its value: the box it fills, the step the keys use, and
 // whether it answers.
 SliderConfig :: struct {
@@ -149,9 +159,18 @@ DefaultTheme :: proc() -> Theme {
 			Font = 0,
 		},
 	}
+	button_box := default_box(value)
+	button_box[.Default].Background = ui.Hex(0x222222)
+	button_box[.Default].BorderColor = ui.Hex(0x333333)
+	button_box[.Default].Shadow = {Offset = {0, 1}, Blur = 2, Color = ui.Hex(0x000000, 70)}
+	button_box[.Hovered].Background = ui.Hex(0x2B2B2B)
+	button_box[.Hovered].BorderColor = ui.Hex(0x424242)
+	button_box[.Hovered].Shadow = {Offset = {0, 1}, Blur = 3, Color = ui.Hex(0x000000, 85)}
+	button_box[.Pressed].Background = ui.Hex(0x191919)
+	button_box[.Pressed].BorderColor = ui.Hex(0x2E2E2E)
 	value.Button = {
 		common = default_widget_style(value),
-		Box    = default_box(value),
+		Box    = button_box,
 		Gap    = value.Metric[.Gap],
 	}
 
@@ -188,24 +207,52 @@ DefaultTheme :: proc() -> Theme {
 		Underline = .Hover,
 	}
 
+	check_corners := ui.Corners(4)
 	checkbox_box := default_box(value)
-	checkbox_box[.Default].Background = value.Color[.Background]
-	checkbox_box[.Default].BorderColor = ui.Hex(0x383838)
-	checkbox_box[.Hovered].BorderColor = ui.Hex(0x4C4C4C)
+	for &b in checkbox_box do b.CornerRadius = check_corners
+	checkbox_box[.Default].Background = ui.Hex(0x131313)
+	checkbox_box[.Default].BorderColor = ui.Hex(0x3B3B3B)
+	checkbox_box[.Hovered].Background = ui.Hex(0x191919)
+	checkbox_box[.Hovered].BorderColor = ui.Hex(0x525252)
+	checkbox_box[.Pressed].Background = ui.Hex(0x111111)
+	checkbox_box[.Pressed].BorderColor = ui.Hex(0x444444)
+
+	acc := value.Color[.Accent]
+	acc_hov := ui.Blend(acc, ui.Hex(0xFFFFFF), 0.12)
+	acc_prs := ui.Blend(acc, ui.Hex(0x000000), 0.12)
+	acc_dis := ui.Blend(value.Color[.SurfaceDisabled], acc, 0.35)
+	checkbox_checked := checkbox_box
+	checkbox_checked[.Default].Background, checkbox_checked[.Default].BorderColor = acc, acc
+	checkbox_checked[.Hovered].Background, checkbox_checked[.Hovered].BorderColor = acc_hov, acc_hov
+	checkbox_checked[.Pressed].Background, checkbox_checked[.Pressed].BorderColor = acc_prs, acc_prs
+	checkbox_checked[.Disable].Background, checkbox_checked[.Disable].BorderColor = acc_dis, acc_dis
+
 	value.Checkbox = {
-		common = default_widget_style(value),
-		Box    = checkbox_box,
-		Check  = {
-			.Default = value.Color[.Accent],
-			.Hovered = value.Color[.Accent],
-			.Pressed = value.Color[.Accent],
-			.Disable = value.Color[.Disabled],
+		common     = default_widget_style(value),
+		Box        = checkbox_box,
+		BoxChecked = checkbox_checked,
+		Check = {
+			.Default = ui.Hex(0xFFFFFF),
+			.Hovered = ui.Hex(0xFFFFFF),
+			.Pressed = ui.Hex(0xFFFFFF),
+			.Disable = ui.Hex(0x888888),
 		},
-		Metric = value.Metric[.FontSize],
+		Metric = 18,
 		Gap    = value.Metric[.Gap],
 	}
 
-	value.Radio = value.Checkbox
+	value.Radio = {
+		common = default_widget_style(value),
+		Box    = checkbox_box,
+		Check  = {
+			.Default = acc,
+			.Hovered = ui.Blend(acc, ui.Hex(0xFFFFFF), 0.12),
+			.Pressed = acc,
+			.Disable = value.Color[.Disabled],
+		},
+		Metric = 18,
+		Gap    = value.Metric[.Gap],
+	}
 
 	value.ColorPicker = {
 		Thumb         = {255, 255, 255, 255},
@@ -241,8 +288,8 @@ DefaultTheme :: proc() -> Theme {
 		Box    = default_box(value),
 		Item   = {
 			.Default = {},
-			.Hovered = value.Color[.SurfaceHovered],
-			.Pressed = value.Color[.SurfacePressed],
+			.Hovered = ui.Color{acc.r, acc.g, acc.b, 68},
+			.Pressed = ui.Color{acc.r, acc.g, acc.b, 96},
 			.Disable = {},
 		},
 		Chevron = {
@@ -253,8 +300,9 @@ DefaultTheme :: proc() -> Theme {
 		},
 		TextGap     = value.Metric[.Gap],
 		PanelPad    = ui.Edge(4),
-		PanelGap    = 2,
-		PanelShadow = {Offset = {0, 8}, Blur = 20, Spread = -2, Color = ui.Hex(0x000000, 120)},
+		PanelGap    = 3,
+		MaxHeight   = 280,
+		PanelShadow = {Offset = {0, 8}, Blur = 22, Spread = -2, Color = ui.Hex(0x000000, 145)},
 	}
 
 	menu_item_corners := ui.Corners(max(value.Metric[.Radius] - 2, 0))
@@ -285,8 +333,8 @@ DefaultTheme :: proc() -> Theme {
 		ItemGap    = 8,
 		Item       = {
 			.Default = {CornerRadius = menu_item_corners},
-			.Hovered = {Background = ui.Hex(0x2C2C2C), CornerRadius = menu_item_corners},
-			.Pressed = {Background = ui.Hex(0x181818), CornerRadius = menu_item_corners},
+			.Hovered = {Background = ui.Color{acc.r, acc.g, acc.b, 64}, CornerRadius = menu_item_corners},
+			.Pressed = {Background = ui.Color{acc.r, acc.g, acc.b, 92}, CornerRadius = menu_item_corners},
 			.Disable = {CornerRadius = menu_item_corners},
 		},
 		Icon = {
@@ -448,9 +496,16 @@ DefaultTheme :: proc() -> Theme {
 		Inset       = 4,
 	}
 
+	text_box := default_box(value)
+	text_box[.Default].Background = ui.Hex(0x111111)
+	text_box[.Default].BorderColor = ui.Hex(0x2B2B2B)
+	text_box[.Hovered].Background = ui.Hex(0x151515)
+	text_box[.Hovered].BorderColor = ui.Hex(0x3D3D3D)
+	text_box[.Pressed].Background = ui.Hex(0x101010)
+	text_box[.Pressed].BorderColor = ui.Hex(0x3D3D3D)
 	value.Text = {
 		common      = default_widget_style(value),
-		Box         = default_box(value),
+		Box         = text_box,
 		Caret       = value.Color[.Text],
 		Selection   = ui.Hex(0x5B8CFF, 90),
 		Placeholder = value.Color[.Disabled],
@@ -491,8 +546,8 @@ DefaultTheme :: proc() -> Theme {
 	value.Modal = {
 		Backdrop = ui.Hex(0x000000, 145),
 		Box = {
-			Background   = ui.Hex(0x1E1E22),
-			BorderColor  = ui.Hex(0x34343C),
+			Background   = ui.Hex(0x1C1C1C),
+			BorderColor  = ui.Hex(0x303030),
 			BorderWidth  = ui.Edge(1),
 			CornerRadius = ui.Corners(10),
 			Shadow       = {Offset = {0, 14}, Blur = 36, Spread = -4, Color = ui.Hex(0x000000, 165)},

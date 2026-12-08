@@ -19,21 +19,11 @@ TreeFlag :: enum u8 {
 // TreeFlags is the set of behavior and display flags for a tree node or leaf.
 TreeFlags :: bit_set[TreeFlag]
 
-// TreeConfig configures a tree node or leaf: shared widget sizing and disabled state, behavior
-// flags, and an optional icon placed before the label.
+// TreeConfig configures a tree node, leaf, or item: layout, scroll, flags, and icon.
 TreeConfig :: struct {
-	using widget: WidgetConfig,
-	Flags:        TreeFlags,
-	Icon:         ui.Icon,
-}
-
-// TreeResult reports the per-frame state of a tree node or leaf.
-TreeResult :: struct {
-	Open:          bool,
-	Toggled:       bool,
-	Clicked:       bool,
-	DoubleClicked: bool,
-	HeaderId:      ui.ElementId,
+	using container: ContainerConfig,
+	Flags:           TreeFlags,
+	Icon:            ui.Icon,
 }
 
 // TreeStyle paints a tree node, leaf, and the indented children gutter.
@@ -56,90 +46,105 @@ TreeStyle :: struct {
 	BulletRadius:  f32,
 }
 
-// TreeNode draws a collapsible section and, when expanded, indents everything declared inside its
-// block (nested `TreeNode`s, `TreeLeaf`s, or any arbitrary Glaze widgets), as
-// `if TreeNode("Scene", {Flags = {.DefaultOpen, .Lines}}) { ... }`.
-// Pass `Open` to manage expansion externally, or leave it nil to keep state inside the engine.
+// TreeNode opens a collapsible section and returns whether it is expanded.
+// Pass `Open` to manage state externally; `Height`, `Scroll`, and layout fields apply to the body.
 @(require_results, deferred_out = close_tree_node)
 TreeNode :: proc(
-	Text:   string,
-	Config: TreeConfig = {},
-	Style:  ^TreeStyle = nil,
-	Open:   ^bool = nil,
-	Result: ^TreeResult = nil,
+	Text:      string,
+	Config:    TreeConfig = {},
+	Style:     ^TreeStyle = nil,
+	Open:      ^bool = nil,
+	Direction: ui.Direction = .Column,
 	loc := #caller_location,
 ) -> bool {
 	style := Style if Style != nil else &theme.Tree
 	width := Config.Width.? or_else ui.Fill()
 
-	outer_id := ui.OpenNode({Width = width, Height = ui.Fit(), Gap = style.BodyGap}, {}, .Column, loc)
+	outer_h := ui.Fit()
+	if h, ok := Config.Height.?; ok && h.Grow > 0 {
+		preview_id := ui.MakeId(loc = loc)
+		open_est := false
+		if Open != nil {
+			open_est = Open^
+		} else {
+			ost := ui.Storage(preview_id, tree_node_state, Persist = true)
+			open_est = ost.Open if ost.Init else (.DefaultOpen in Config.Flags)
+		}
+		if open_est {
+			outer_h = ui.Sizing{Kind = .Fit, Grow = h.Grow, Shrink = h.Shrink, Min = h.Min, Max = h.Max}
+		}
+	}
+
+	outer_id := ui.OpenNode({Width = width, Height = outer_h, Gap = style.BodyGap}, {}, .Column, loc)
 
 	header_cfg := Config
 	header_cfg.Width = ui.Fill()
-	res, state := open_tree_header(header_cfg, style, Open)
-	draw_tree_label(Text, Config.Icon, .Selected in Config.Flags, state, res.HeaderId, style)
+	header_cfg.Height = nil
+	header_id, is_open, _, state := open_tree_header(header_cfg, style, Open)
+	draw_tree_label(Text, Config.Icon, .Selected in Config.Flags, state, header_id, style)
 	ui.CloseNode()
 
-	if Result != nil do Result^ = res
+	if h, ok := Config.Height.?; ok && h.Grow > 0 && Open == nil {
+		ui.Storage(outer_id, tree_node_state, Persist = true)^ = {Open = is_open, Init = true}
+	}
+
 	if .Leaf in Config.Flags {
 		ui.CloseNode()
+		ui.SetLastId(header_id)
 		return false
 	}
 
 	// Track reveal on the persistent header id so `.DefaultOpen` snaps to 1 on frame 1 without fading.
-	reveal := ui.Animate(f32(1) if res.Open else f32(0), 0.14, .OutCubic, Element = res.HeaderId)
-	if !res.Open {
+	reveal := ui.Animate(f32(1) if is_open else f32(0), 0.14, .OutCubic, Element = header_id)
+	if !is_open {
 		ui.CloseNode()
+		ui.SetLastId(header_id)
 		return false
 	}
 
-	register_tree_anchor(outer_id, res.HeaderId)
-	open_tree_body(style, .Lines in Config.Flags, reveal)
+	register_tree_anchor(outer_id, header_id)
+	open_tree_body(Config, style, .Lines in Config.Flags, reveal, Direction)
 	return true
 }
 
-// TreeLeaf draws a clickable labeled leaf row aligned with sibling `TreeNode`s (unless `.NoArrow`
-// is set) and returns whether it was clicked this frame.
+// TreeLeaf draws a clickable labeled leaf row aligned with sibling `TreeNode`s.
 TreeLeaf :: proc(
 	Text:   string,
 	Config: TreeConfig = {},
 	Style:  ^TreeStyle = nil,
-	Result: ^TreeResult = nil,
 	loc := #caller_location,
 ) -> bool {
 	style := Style if Style != nil else &theme.Tree
 	cfg := Config
 	cfg.Flags += {.Leaf}
-	res, state := open_tree_header(cfg, style, nil, loc)
-	draw_tree_label(Text, Config.Icon, .Selected in Config.Flags, state, res.HeaderId, style)
+	header_id, _, clicked, state := open_tree_header(cfg, style, nil, loc)
+	draw_tree_label(Text, Config.Icon, .Selected in Config.Flags, state, header_id, style)
 	ui.CloseNode()
-
-	if Result != nil do Result^ = res
-	return res.Clicked
+	return clicked
 }
 
-// TreeItem opens a selectable leaf container aligned with sibling `TreeNode`s (unless `.NoArrow`
-// is set) so arbitrary widgets can be placed inside in a `.Row` or `.Column` layout.
-// Pass `Result` to observe clicks.
+// TreeItem opens a selectable leaf container for custom widgets aligned with sibling `TreeNode`s.
 @(require_results, deferred_none = close_tree_item)
 TreeItem :: proc(
 	Config:    TreeConfig = {},
 	Style:     ^TreeStyle = nil,
-	Result:    ^TreeResult = nil,
 	Direction: ui.Direction = .Row,
 	loc := #caller_location,
 ) -> bool {
 	style := Style if Style != nil else &theme.Tree
 	cfg := Config
 	cfg.Flags += {.Leaf}
-	res, _ := open_tree_header(cfg, style, nil, loc)
-	if Result != nil do Result^ = res
+	_, _, _, _ = open_tree_header(cfg, style, nil, loc)
+	horiz := Direction == .Row || Direction == .RowReverse
+	align := Config.Align if Config.Align != .Start else (.Center if horiz else .Stretch)
 	ui.OpenNode({
-		Width  = ui.Fill(),
-		Height = ui.Fit(),
-		Gap    = style.ArrowGap if Direction == .Row else style.RowGap,
-		Align  = .Center if Direction == .Row else .Stretch,
-		Hit    = .Pass,
+		Width   = ui.Fill(),
+		Height  = ui.Fit(),
+		Gap     = Config.Gap.? or_else (style.ArrowGap if horiz else style.RowGap),
+		Justify = Config.Justify,
+		Align   = align,
+		Scroll  = Config.Scroll,
+		Hit     = .Pass,
 	}, {}, Direction)
 	return true
 }
@@ -156,6 +161,8 @@ close_tree_node :: proc(Open: bool) {
 	ui.CloseNode()
 	ui.CloseNode()
 	ui.CloseNode()
+	ui.CloseNode()
+	ui.SetLastId(ui.FirstChild())
 }
 
 // tree_anchors maps expanded `TreeNode` outer columns to their header rows for O(1) lookup when
@@ -201,7 +208,7 @@ open_tree_header :: proc(
 	Style:  ^TreeStyle,
 	Open:   ^bool,
 	loc := #caller_location,
-) -> (res: TreeResult, state: WidgetState) {
+) -> (header_id: ui.ElementId, is_open: bool, clicked: bool, state: WidgetState) {
 	is_leaf := .Leaf in Config.Flags
 	open_on_arrow := .OpenOnArrow in Config.Flags
 	open_on_dbl := .OpenOnDoubleClick in Config.Flags
@@ -220,19 +227,18 @@ open_tree_header :: proc(
 		.Row,
 		loc,
 	)
-	res.HeaderId = row_id
+	header_id = row_id
 
 	state = widget_state(row_id, Config.Disabled, Activated = false)
 	if !Config.Disabled && ui.Pressed(row_id) do state = .Pressed
 
 	// Only unmanaged collapsible nodes allocate persistent open/closed storage.
 	st: ^tree_node_state
-	is_open := false
 	if !is_leaf {
 		if Open != nil {
 			is_open = Open^
 		} else {
-			st = ui.Storage(row_id, tree_node_state)
+			st = ui.Storage(row_id, tree_node_state, Persist = true)
 			if !st.Init {
 				st.Init = true
 				st.Open = .DefaultOpen in Config.Flags
@@ -246,11 +252,10 @@ open_tree_header :: proc(
 		arrow_clicked = draw_tree_slot(row_id, is_leaf, is_open, open_on_arrow, .Bullet in Config.Flags, Config.Disabled, state, Style)
 	}
 
-	row_clicked := !Config.Disabled && ui.Clicked(row_id)
+	clicked = !Config.Disabled && ui.Clicked(row_id)
 	row_dbl := !Config.Disabled && ui.DoubleClicked(row_id)
-	toggled := false
 	if !Config.Disabled && !is_leaf {
-		toggled = (open_on_arrow && arrow_clicked) || (open_on_dbl && row_dbl) || (!open_on_arrow && !open_on_dbl && row_clicked)
+		toggled := (open_on_arrow && arrow_clicked) || (open_on_dbl && row_dbl) || (!open_on_arrow && !open_on_dbl && clicked)
 		if ui.Focused(row_id) {
 			toggled ||= ui.KeyPressed(.Enter) || ui.KeyPressed(.Space) ||
 				(ui.KeyPressed(.Right) && !is_open) || (ui.KeyPressed(.Left) && is_open)
@@ -261,11 +266,6 @@ open_tree_header :: proc(
 			else do st.Open = is_open
 		}
 	}
-
-	res.Open = is_open
-	res.Toggled = toggled
-	res.Clicked = row_clicked
-	res.DoubleClicked = row_dbl
 
 	box_table := Style.Selected if .Selected in Config.Flags else Style.Framed if .Framed in Config.Flags else Style.Row
 	ui.SetStyle(row_id, ui.Animate(box_table[state], ANIM_FAST, Element = row_id))
@@ -331,16 +331,28 @@ draw_tree_label :: proc(Label: string, Icon: ui.Icon, Selected: bool, State: Wid
 	ui.Label(Label, {Width = ui.Fill(), Hit = .Ignore}, {Color = text_color, Size = Style.FontSize, Font = Style.Font})
 }
 
-// open_tree_body opens the body row (with optional guideline gutter) and the indented children
-// column, always leaving two nodes open for `close_tree_node`.
+// open_tree_body opens the scrollable viewport, the gutter row (with optional branch guidelines),
+// and the indented children container, leaving three nodes open for `close_tree_node` (plus outer).
 @(private="file")
-open_tree_body :: proc(Style: ^TreeStyle, Lines: bool, Reveal: f32, loc := #caller_location) {
+open_tree_body :: proc(Config: TreeConfig, Style: ^TreeStyle, Lines: bool, Reveal: f32, Direction: ui.Direction, loc := #caller_location) {
 	indent := max(Style.Indent, 0)
 	pad := ui.Edges{} if Lines else ui.Edges{Left = indent}
-	body_id := ui.OpenNode({Width = ui.Fill(), Height = ui.Fit(), Align = .Stretch, Pad = pad}, {}, .Row, loc)
-	if Reveal < 0.9999 {
-		ui.SetTransform(body_id, Offset = {0, -(1 - Reveal) * 4}, Opacity = 0.25 + 0.75 * Reveal)
+
+	body_h := ui.Fit()
+	if h, ok := Config.Height.?; ok {
+		body_h = ui.Fill() if h.Grow > 0 else h
 	}
+	scrolls_h := Config.Scroll.Horizontal != .Disabled
+
+	// Scroll box clips both the branch guidelines and children together so guidelines scroll smoothly
+	// without ever getting culled early.
+	scroll_id := ui.OpenNode({Width = ui.Fill(), Height = body_h, Scroll = Config.Scroll}, {}, .Column, loc)
+	if Reveal < 0.9999 {
+		ui.SetTransform(scroll_id, Offset = {0, -(1 - Reveal) * 4}, Opacity = 0.25 + 0.75 * Reveal)
+	}
+
+	row_w := ui.Fit() if scrolls_h else ui.Fill()
+	ui.OpenNode({Width = row_w, Height = ui.Fit(), Align = .Stretch, Pad = pad}, {}, .Row, loc)
 
 	if Lines && indent > 0 {
 		line_x := clamp(Style.Pad.Left + Style.ArrowSize * 0.5, 1, max(indent - 6, 1))
@@ -356,7 +368,13 @@ open_tree_body :: proc(Style: ^TreeStyle, Lines: bool, Reveal: f32, loc := #call
 		)
 	}
 
-	ui.OpenNode({Width = ui.Fill(), Height = ui.Fit(), Gap = Style.RowGap}, {}, .Column, loc)
+	ui.OpenNode({
+		Width   = row_w,
+		Height  = ui.Fit(),
+		Gap     = Config.Gap.? or_else Style.RowGap,
+		Justify = Config.Justify,
+		Align   = Config.Align,
+	}, {}, Direction, loc)
 }
 
 // draw_tree_arrow paints either the rotating disclosure chevron or a centered bullet dot.

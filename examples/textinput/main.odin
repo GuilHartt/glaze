@@ -108,7 +108,7 @@ band :: proc(Seed: u32, Left, Right: string) {
 }
 
 heading :: proc(Text: string) {
-	ui.PushId(id_of(Text))
+	ui.PushId(Text)
 	ui.Label(Text, {Width = ui.Fill(), Hit = .Ignore}, {Size = 20, Color = accent()})
 	ui.PopId()
 }
@@ -123,10 +123,4 @@ theme_text :: proc() -> ui.Color {
 
 accent :: proc() -> ui.Color {
 	return widgets.CurrentTheme().Color[.Accent]
-}
-
-id_of :: proc(Text: string) -> u32 {
-	sum := u32(0x811C9DC5)
-	for c in Text do sum = (sum ~ u32(c)) * 0x01000193
-	return sum
 }

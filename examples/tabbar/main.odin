@@ -1,26 +1,15 @@
 package main
 
-import "core:fmt"
 import rl "vendor:raylib"
 import backend "../../backends/raylib"
 import ui "../../ui"
 import widgets "../../widgets"
 
-DEFAULT_TABS :: [?]widgets.TabItem{
-	{Text = "main.odin",   Icon = .Code,     Close = .Hover},
-	{Text = "layout.odin", Icon = .Layout,   Close = .Always},
-	{Text = "draw.odin",   Icon = .Image,    Close = .Hover},
-	{Text = "input.odin",  Icon = .Terminal, Close = .Hover},
-	{Text = "text.odin",   Icon = .Type,     Close = .Hover},
-	{Text = "scroll.odin", Icon = .Folder,   Close = .Hover},
-	{Text = "notes.md",    Icon = .Book},
-}
-
-State :: struct {
-	Tabs:      [dynamic]widgets.TabItem,
-	Current:   int,
-	EventBuf:  [128]u8,
-	LastEvent: string,
+Document :: struct {
+	Name:    string,
+	Summary: string,
+	Icon:    ui.Icon,
+	Open:    bool,
 }
 
 main :: proc() {
@@ -30,19 +19,48 @@ main :: proc() {
 	rl.SetTargetFPS(60)
 	backend.Setup()
 
-	state := State{
-		Current   = 1,
-		LastEvent = "Click a tab to select, drag to reorder, press x to close, or use Ctrl+Tab.",
+	docs := [?]Document{
+		{Name = "main.odin",   Summary = "Application entry point and frame loop.",        Icon = .Code,     Open = true},
+		{Name = "layout.odin", Summary = "Four-pass flexbox layout engine.",               Icon = .Layout,   Open = true},
+		{Name = "draw.odin",   Summary = "Tessellation, shadows, and command batching.",   Icon = .Image,    Open = true},
+		{Name = "input.odin",  Summary = "Pointer hit testing, clicks, and drag-and-drop.", Icon = .Terminal, Open = true},
+		{Name = "text.odin",   Summary = "Font atlas caching, wrapping, and ellipsis.",    Icon = .Type,     Open = true},
 	}
-	reset_tabs(&state)
-	defer delete(state.Tabs)
 
 	for !rl.WindowShouldClose() {
 		backend.Update()
 
 		ui.Begin()
-		if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(22)}) {
-			editor(&state)
+		theme := widgets.CurrentTheme()
+		title := ui.LabelStyle{Size = 18, Color = theme.Color[.Text]}
+		muted := ui.LabelStyle{Size = 14, Color = theme.Color[.Muted], Wrap = .Word}
+
+		if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(22), Gap = 12}) {
+			if widgets.TabBar({Arrows = .Auto, Reorder = true, Gap = 8, Scroll = {Vertical = .Auto}}) {
+				for &doc in docs {
+					ui.PushId(doc.Name)
+					if widgets.Tab(doc.Name, {Icon = doc.Icon}, &doc.Open) {
+						ui.Label(doc.Name, {Hit = .Ignore}, title)
+						ui.Label(doc.Summary, {Width = ui.Fill(), Hit = .Ignore}, muted)
+					}
+					ui.PopId()
+				}
+
+				if widgets.Tab("notes.md", {Icon = .Book}) {
+					ui.Label("notes.md", {Hit = .Ignore}, title)
+					ui.Label("Pinned tab: omitting Open disables the close button.", {Width = ui.Fill(), Hit = .Ignore}, muted)
+				}
+			}
+
+			closed := false
+			for d in docs do if !d.Open do closed = true
+
+			if ui.Row({Width = ui.Fill(), Align = .Center, Justify = .SpaceBetween}) {
+				ui.Label("Drag tabs to reorder or press Ctrl+Tab.", {Hit = .Ignore}, {Size = 13, Color = theme.Color[.Muted]})
+				if widgets.LinkButton("Restore tabs", {Disabled = !closed}, Icon = .Undo) {
+					for &d in docs do d.Open = true
+				}
+			}
 		}
 		ui.End()
 
@@ -50,44 +68,5 @@ main :: proc() {
 		rl.ClearBackground(rl.Color{18, 18, 18, 255})
 		backend.Render()
 		rl.EndDrawing()
-	}
-}
-
-reset_tabs :: proc(S: ^State) {
-	clear(&S.Tabs)
-	for item in DEFAULT_TABS do append(&S.Tabs, item)
-	S.Current = clamp(S.Current, 0, len(S.Tabs) - 1)
-}
-
-editor :: proc(S: ^State) {
-	theme := widgets.CurrentTheme()
-	res: widgets.TabBarResult
-	if widgets.TabBar(S.Tabs[:], &S.Current, {Arrows = .Auto, Reorder = true}, Result = &res) {
-		if closed, ok := res.Closed.?; ok {
-			S.LastEvent = fmt.bprintf(S.EventBuf[:], "Closed %s", S.Tabs[closed].Text)
-			ordered_remove(&S.Tabs, closed)
-			if closed < S.Current do S.Current -= 1
-			S.Current = clamp(S.Current, 0, max(len(S.Tabs) - 1, 0))
-			return
-		}
-		if moved, ok := res.Moved.?; ok {
-			S.LastEvent = fmt.bprintf(S.EventBuf[:], "Moved %s (%d -> %d)", S.Tabs[moved.To].Text, moved.From + 1, moved.To + 1)
-		}
-
-		if ui.Column({Width = ui.Fill(), Height = ui.Fill(), Gap = 10}) {
-			if ui.Row({Width = ui.Fill(), Align = .Center, Justify = .SpaceBetween}) {
-				ui.Label(S.Tabs[S.Current].Text, {Hit = .Ignore}, {Size = 18, Color = theme.Color[.Text]})
-				ui.Label(fmt.tprintf("%d / %d", S.Current + 1, len(S.Tabs)), {Hit = .Ignore}, {Size = 13, Color = theme.Color[.Muted]})
-			}
-			ui.Label(S.LastEvent, {Width = ui.Fill(), Hit = .Ignore}, {Size = 14, Color = theme.Color[.Muted], Wrap = .Word})
-
-			if ui.Row({Width = ui.Fill(), Height = ui.Fill(), Hit = .Ignore}) {}
-			if len(S.Tabs) < len(DEFAULT_TABS) {
-				if widgets.LinkButton("Restore closed tabs", Icon = .Folder) {
-					reset_tabs(S)
-					S.LastEvent = "Restored all tabs."
-				}
-			}
-		}
 	}
 }

@@ -13,15 +13,11 @@ ModalFlag :: enum u8 {
 // ModalFlags is the set of behavior and display flags for `Modal`.
 ModalFlags :: bit_set[ModalFlag]
 
-// DEFAULT_MODAL_FLAGS dismisses on Escape or backdrop click and shows the header and close button.
-DEFAULT_MODAL_FLAGS :: ModalFlags{.CloseOnBackdrop, .CloseOnEscape}
-
-// ModalConfig configures a modal dialog's sizing, max height, and dismissal flags.
+// ModalConfig configures a modal's layout, max height, and dismiss/header flags.
 ModalConfig :: struct {
-	Width:     Maybe(ui.Sizing),
-	Height:    Maybe(ui.Sizing),
-	MaxHeight: Maybe(f32),
-	Flags:     Maybe(ModalFlags),
+	using container: ContainerConfig,
+	MaxHeight:       Maybe(f32),
+	Flags:           ModalFlags,
 }
 
 // ModalStyle paints a modal's backdrop scrim, elevated card, optional title bar, and body.
@@ -41,9 +37,8 @@ ModalStyle :: struct {
 	Margin:      f32,
 }
 
-// Modal opens a centered modal dialog controlled by `Open`, as `if Modal("Delete?", &open) { ... }`.
-// Renders a fullscreen backdrop that blocks pointer and wheel input behind the dialog, traps keyboard
-// focus inside the card, and shares the popup stack with nested dropdowns, menus, and sub-modals.
+// Modal opens a centered modal dialog controlled by `Open` and traps input behind a backdrop.
+// Dismisses explicitly via the close button or `Open^ = false` unless opt-in dismiss flags are set.
 @(require_results, deferred_out = close_modal)
 Modal :: proc(
 	Title:     string,
@@ -61,7 +56,7 @@ Modal :: proc(
 		return false
 	}
 
-	flags := Config.Flags.? or_else DEFAULT_MODAL_FLAGS
+	flags := Config.Flags
 	popup_flags := ui.PopupFlags{.TrapFocus, .RestoreFocus}
 	if .CloseOnBackdrop in flags do popup_flags += {.CloseOnOutside}
 	if .CloseOnEscape in flags do popup_flags += {.CloseOnEscape}
@@ -145,12 +140,15 @@ Modal :: proc(
 	}
 
 	body_h := ui.Fill() if height.Kind == .Fixed else ui.Sizing{Kind = .Fit, Shrink = 1}
+	scroll := Config.Scroll if Config.Scroll != {} else ui.Scroll{Vertical = .Auto}
 	ui.OpenNode({
-		Width  = ui.Fill(),
-		Height = body_h,
-		Pad    = style.BodyPad,
-		Gap    = style.BodyGap,
-		Scroll = {Vertical = .Auto},
+		Width   = ui.Fill(),
+		Height  = body_h,
+		Pad     = style.BodyPad,
+		Gap     = Config.Gap.? or_else style.BodyGap,
+		Justify = Config.Justify,
+		Align   = Config.Align,
+		Scroll  = scroll,
 	}, {}, Direction)
 	return true
 }

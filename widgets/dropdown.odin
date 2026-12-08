@@ -13,6 +13,7 @@ DropDownStyle :: struct {
 	TextGap:      f32,
 	PanelPad:     ui.Edges,
 	PanelGap:     f32,
+	MaxHeight:    f32,
 	PanelShadow:  ui.Shadow,
 }
 
@@ -71,10 +72,17 @@ DropDown :: proc(
 // drop_list runs the open list of the drop down and, when `Walk` is set, the keys that walk it.
 @(private="file")
 drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items: []string, Style: ^DropDownStyle, Walk: bool) -> bool {
+	key_moved := false
 	if Walk {
 		ui.CaptureKeyboard()
-		if ui.KeyPressed(.Down, Repeat = true) do Drop.Highlight = min(Drop.Highlight + 1, len(Items) - 1)
-		if ui.KeyPressed(.Up, Repeat = true) do Drop.Highlight = max(Drop.Highlight - 1, 0)
+		if ui.KeyPressed(.Down, Repeat = true) {
+			Drop.Highlight = min(Drop.Highlight + 1, len(Items) - 1)
+			key_moved = true
+		}
+		if ui.KeyPressed(.Up, Repeat = true) {
+			Drop.Highlight = max(Drop.Highlight - 1, 0)
+			key_moved = true
+		}
 		if ui.KeyPressed(.Escape) do Drop.Open = false
 		if ui.KeyPressed(.Enter) {
 			Selected^ = Drop.Highlight
@@ -87,7 +95,9 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 	rect := ui.ElementRect(Element)
 	panel := Style.Box[.Default]
 	panel.Shadow = Style.PanelShadow
-	if ui.Floating(Element, {0, rect.h + Style.PanelGap}, {}, {Width = ui.Fixed(rect.w), Pad = Style.PanelPad, Hit = .Stop}, panel) {
+	vp_max := max(ui.ViewportSize().y - 24, 60)
+	max_h := min(Style.MaxHeight, vp_max) if Style.MaxHeight > 0 else vp_max
+	if ui.Floating(Element, {0, rect.h + Style.PanelGap}, {}, {Width = ui.Fixed(rect.w), Height = {Kind = .Fit, Max = max_h}, Pad = Style.PanelPad, Scroll = {Vertical = .Auto}, Hit = .Stop}, panel) {
 		panel_id := ui.LastId()
 		pop := ui.Spring(f32(1), Stiffness = 400, Damping = 26, From = f32(0), Element = panel_id)
 		alpha := ui.Animate(f32(1), 0.15, .OutQuad, From = f32(0), Element = panel_id)
@@ -96,17 +106,32 @@ drop_list :: proc(Element: ui.ElementId, Drop: ^DropState, Selected: ^int, Items
 			ui.SetTransform(panel_id, Offset = {0, (1 - pop) * -10}, Scale = {s, s}, Origin = {0.5, 0}, Opacity = alpha)
 		}
 
+		item_corners := ui.CornerRadius{
+			TopLeft     = max(Style.Box[.Default].CornerRadius.TopLeft - 2, 0),
+			TopRight    = max(Style.Box[.Default].CornerRadius.TopRight - 2, 0),
+			BottomRight = max(Style.Box[.Default].CornerRadius.BottomRight - 2, 0),
+			BottomLeft  = max(Style.Box[.Default].CornerRadius.BottomLeft - 2, 0),
+		}
 		for item, i in Items {
-			ui.PushId(u32(i + 1))
-			if ui.Row({Width = ui.Fill(), Pad = Style.Pad, Hit = .Stop}) {
+			ui.PushId(i + 1)
+			if ui.Row({Width = ui.Fill(), Pad = Style.Pad, Gap = 6, Align = .Center, Hit = .Stop}) {
 				row := ui.LastId()
 				state := widget_state(row, false)
-				if ui.Hovered(row) do Drop.Highlight = i
-				if Drop.Highlight == i && state == .Default do state = .Hovered
-				ui.SetStyle(row, {Background = ui.Animate(Style.Item[state], ANIM_FAST, Element = row), CornerRadius = Style.Box[.Default].CornerRadius})
+				if ui.Hovered(row) {
+					Drop.Highlight = i
+					ui.SetCursor(.Hand)
+				}
+				if Drop.Highlight == i {
+					if key_moved do ui.EnsureVisible(row)
+					if state == .Default do state = .Hovered
+				}
+				ui.SetStyle(row, {Background = ui.Animate(Style.Item[state], ANIM_FAST, Element = row), CornerRadius = item_corners})
 				lbl := ui.Label(item, {Width = ui.Fill(), Hit = .Ignore}, {Color = Style.Text[.Default], Size = Style.FontSize, Font = Style.Font})
-				dx := ui.Smooth(f32(4) if state == .Hovered || state == .Pressed else f32(0), Speed = 22, Element = row)
+				dx := ui.Smooth(f32(3) if state == .Hovered || state == .Pressed else f32(0), Speed = 22, Element = row)
 				ui.SetTransform(lbl, Offset = {dx, 0})
+				if i == Selected^ {
+					ui.Glyph(.Check, {Hit = .Ignore}, {Color = Style.Text[.Default], Size = min(Style.FontSize, 14)})
+				}
 
 				if ui.Activated(row) {
 					Selected^ = i
