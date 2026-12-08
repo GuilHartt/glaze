@@ -299,6 +299,12 @@ LastId :: proc() -> ElementId #no_bounds_check {
 	return state.last_id
 }
 
+// SetLastId overrides the id returned by `LastId()`, letting composite widgets point follow-up
+// queries (`Clicked`, `Hovered`, `Tooltip`) at their interactive header instead of an outer wrapper.
+SetLastId :: proc(Element: ElementId) #no_bounds_check {
+	if Element != 0 do state.last_id = Element
+}
+
 // SetStyle replaces the style of the element `Element`, which must have been declared this frame.
 // Widgets use it to pick the visual of an interaction state after opening the element.
 SetStyle :: proc(Element: ElementId, Style: BoxStyle) {
@@ -456,11 +462,37 @@ MakeId :: proc(Seed: u32 = 0, loc := #caller_location) -> ElementId {
 }
 
 // PushId opens a new id scope, so the elements inside derive their ids from a fresh seed instead of
-// the enclosing element. A `Seed` of 0 uses the call site, and a loop must pass one. PopId closes it.
-PushId :: proc(Seed: u32 = 0, loc := #caller_location) {
+// the enclosing element. Accepts a `u32` or `int` seed (0 or omitted uses the call site), a `string`,
+// or an `ElementId`. PopId closes it.
+PushId :: proc{
+	push_id_u32,
+	push_id_int,
+	push_id_string,
+	push_id_element,
+}
+
+@(private="file")
+push_id_u32 :: proc(Seed: u32 = 0, loc := #caller_location) {
 	parent := &state.scopes[len(state.scopes)-1]
 	seed := Seed if Seed != 0 else site_id(loc)
 	append(&state.scopes, Scope{id = id_mix(parent.id, seed), node = NO_NODE})
+}
+
+@(private="file")
+push_id_int :: proc(Seed: int, loc := #caller_location) {
+	v := u64(Seed)
+	h := u32(v) ~ (u32(v >> 32) * 0x9E3779B1)
+	push_id_u32(h, loc)
+}
+
+@(private="file")
+push_id_string :: proc(Seed: string, loc := #caller_location) {
+	push_id_u32(str_hash(Seed), loc)
+}
+
+@(private="file")
+push_id_element :: proc(Seed: ElementId, loc := #caller_location) {
+	push_id_u32(u32(Seed), loc)
 }
 
 // PopId closes the scope opened by PushId.
@@ -485,6 +517,20 @@ Row :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, loc := #caller_l
 @(require_results, deferred_none = CloseNode)
 Column :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, loc := #caller_location) -> bool {
 	OpenNode(Config, Style, .Column, loc)
+	return true
+}
+
+// RowReverse opens a horizontal container that lays its children out in reverse declaration order.
+@(require_results, deferred_none = CloseNode)
+RowReverse :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, loc := #caller_location) -> bool {
+	OpenNode(Config, Style, .RowReverse, loc)
+	return true
+}
+
+// ColumnReverse opens a vertical container that lays its children out in reverse declaration order.
+@(require_results, deferred_none = CloseNode)
+ColumnReverse :: proc(Config: ContainerConfig = {}, Style: BoxStyle = {}, loc := #caller_location) -> bool {
+	OpenNode(Config, Style, .ColumnReverse, loc)
 	return true
 }
 
@@ -668,6 +714,17 @@ ROOT_SEED :: ElementId(0x9e3779b9)
 @(private)
 site_id :: #force_inline proc "contextless" (loc: runtime.Source_Code_Location) -> u32 {
 	h := u32(uintptr(raw_data(loc.file_path))) ~ u32(loc.line) * 0x9E3779B1 ~ u32(loc.column) * 0x85EBCA77
+	if h == 0 do h = 1
+	return h
+}
+
+// str_hash folds a string key into a non-zero 32-bit FNV-1a hash.
+@(private="file")
+str_hash :: #force_inline proc "contextless" (Key: string) -> u32 {
+	h := u32(0x811C9DC5)
+	for b in transmute([]u8)Key {
+		h = (h ~ u32(b)) * 0x01000193
+	}
 	if h == 0 do h = 1
 	return h
 }

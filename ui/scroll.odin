@@ -23,14 +23,14 @@ Scroll :: struct {
 // ScrollOffset returns the scroll offset stored for `Element`, in pixels. When `Element` is 0 it
 // targets the last element declared.
 ScrollOffset :: proc(Element: ElementId = 0) -> Vec2 {
-	return Storage(target_id(Element), Vec2)^
+	return Storage(target_id(Element), Vec2, Persist = true)^
 }
 
 // SetScroll stores the scroll offset for `Element`, in pixels. When `Element` is 0 it targets the last
 // element declared.
 SetScroll :: proc(Offset: Vec2, Element: ElementId = 0) {
 	target := target_id(Element)
-	store := Storage(target, Vec2)
+	store := Storage(target, Vec2, Persist = true)
 	if store^ != Offset do scroll_touch(target)
 	store^ = Offset
 }

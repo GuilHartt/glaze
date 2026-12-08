@@ -16,6 +16,7 @@ StorageEntry :: struct {
 	value:   rawptr,
 	destroy: DestroyProc,
 	frame:   u32,
+	persist: bool,
 }
 
 // StorageTable is the open-addressed table the values live in. A slot with a zero id is empty, the
@@ -43,11 +44,11 @@ storage_hash :: #force_inline proc "contextless" (Key: StorageKey, mask: u32) ->
 	return h & mask
 }
 
-// storage_alive reports whether an entry was touched in the current or the previous frame, which is
-// the window the purge keeps: the input phase of a frame still reads the previous frame's offsets.
+// storage_alive reports whether an entry should survive the purge: persistent entries stay until
+// cleared, and transient entries live through the current and previous frame.
 @(private="file")
 storage_alive :: #force_inline proc "contextless" (Entry: StorageEntry, Frame: u32) -> bool {
-	return Entry.frame + 1 >= Frame
+	return Entry.persist || Entry.frame + 1 >= Frame
 }
 
 // storage_find returns the slot holding `Key`, or the empty slot where `Key` belongs, and reports
@@ -160,9 +161,10 @@ storage_purge :: proc() {
 }
 
 // Storage returns the `T` stored under `Element`, allocating a zero value the first time that id
-// asks for that type, and one element holds as many types as it needs. An entry untouched for a
-// whole frame is dead: Storage starts it over fresh, and the sweep frees the ones nothing asks for.
-Storage :: proc(Element: ElementId, $T: typeid, Destroy: DestroyProc = nil) -> ^T {
+// asks for that type. Transient entries (`Persist = false`) are swept after one untouched frame;
+// persistent entries (`Persist = true`) survive hidden subtrees (collapsed `TreeNode`s, inactive `Tab`s)
+// until `ClearStorage` is called.
+Storage :: proc(Element: ElementId, $T: typeid, Destroy: DestroyProc = nil, Persist: bool = false) -> ^T {
 	key := StorageKey{id = Element, type = T}
 
 	index, found := storage_find(key)
@@ -170,11 +172,12 @@ Storage :: proc(Element: ElementId, $T: typeid, Destroy: DestroyProc = nil) -> ^
 		entry := &state.storage.slots[index]
 		if storage_alive(entry^, state.frame) {
 			entry.frame = state.frame
+			if Persist do entry.persist = true
 			return (^T)(entry.value)
 		}
 
 		storage_free(entry)
-		entry^ = StorageEntry{key = key, value = new(T), destroy = Destroy, frame = state.frame}
+		entry^ = StorageEntry{key = key, value = new(T), destroy = Destroy, frame = state.frame, persist = Persist}
 		return (^T)(entry.value)
 	}
 
@@ -184,7 +187,20 @@ Storage :: proc(Element: ElementId, $T: typeid, Destroy: DestroyProc = nil) -> ^
 	}
 
 	ptr := new(T)
-	state.storage.slots[index] = StorageEntry{key = key, value = ptr, destroy = Destroy, frame = state.frame}
+	state.storage.slots[index] = StorageEntry{key = key, value = ptr, destroy = Destroy, frame = state.frame, persist = Persist}
 	state.storage.used += 1
 	return ptr
+}
+
+// ClearStorage frees all stored entries (including persistent ones). Useful when unloading a scene
+// or resetting the entire UI state.
+ClearStorage :: proc() {
+	for &entry in state.storage.slots {
+		if entry.key.id != 0 {
+			storage_free(&entry)
+			entry = {}
+		}
+	}
+	state.storage.used = 0
+	state.storage.sweep = 0
 }

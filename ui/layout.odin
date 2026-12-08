@@ -8,8 +8,19 @@ Vec2      :: [2]f32
 // Rect is a box in layout units: the top left corner and the size.
 Rect      :: struct{ x, y, w, h: f32 }
 
-// Direction is the axis a container lays its children along.
-Direction :: enum u8 { Row, Column }
+// Direction is the axis a container lays its children along. The `*Reverse` variants place
+// children in reverse declaration order along that axis.
+Direction :: enum u8 { Row, Column, RowReverse, ColumnReverse }
+
+@(private="file")
+is_horizontal :: #force_inline proc "contextless" (d: Direction) -> bool {
+	return d == .Row || d == .RowReverse
+}
+
+@(private="file")
+is_reverse :: #force_inline proc "contextless" (d: Direction) -> bool {
+	return d == .RowReverse || d == .ColumnReverse
+}
 
 // Justify spreads the children along the container's main axis.
 Justify :: enum u8 {
@@ -473,7 +484,7 @@ measure_width :: proc(ViewportW: f32) #no_bounds_check {
 				widest = max(widest, w)
 				count += 1
 			}
-			n.content_size.x = sum + gaps(&n, count) if n.direction == .Row else widest
+			n.content_size.x = sum + gaps(&n, count) if is_horizontal(n.direction) else widest
 		}
 		n.base.x = resolve_axis(n.config.Width, n.content_size.x + inset(&n).x)
 		if n.floating do n.rect.w = float_size(n.config.Width, n.base.x, ViewportW)
@@ -491,7 +502,7 @@ resolve_width :: proc(Width: f32) #no_bounds_check {
 		if u32(i) + 1 >= n.subtree_end do continue
 
 		space := children_space(&n, .Horizontal, max(n.rect.w - inset(&n).x, 0))
-		if n.direction == .Row {
+		if is_horizontal(n.direction) {
 			items, base_sum := collect_flex(u32(i), .Horizontal)
 			resolve_flex(items, space - base_sum - gaps(&n, len(items)))
 			for it in items do state.nodes[it.node].rect.w = it.size
@@ -528,7 +539,7 @@ measure_height :: proc(ViewportH: f32) #no_bounds_check {
 				tallest = max(tallest, h)
 				count += 1
 			}
-			n.content_size.y = sum + gaps(&n, count) if n.direction == .Column else tallest
+			n.content_size.y = sum + gaps(&n, count) if !is_horizontal(n.direction) else tallest
 		}
 		n.base.y = resolve_axis(n.config.Height, n.content_size.y + inset(&n).y)
 		if n.floating do n.rect.h = float_size(n.config.Height, n.base.y, ViewportH)
@@ -565,8 +576,9 @@ arrange :: proc(i: u32) #no_bounds_check {
 @(private="file")
 arrange_children :: proc(i: u32, inner: Rect) #no_bounds_check {
 	n := &state.nodes[i]
-	main: ScrollAxis = .Horizontal if n.direction == .Row else .Vertical
+	main: ScrollAxis = .Horizontal if is_horizontal(n.direction) else .Vertical
 	cross: ScrollAxis = .Vertical if main == .Horizontal else .Horizontal
+	reverse := is_reverse(n.direction)
 	space_main := children_space(n, main, along({inner.w, inner.h}, main))
 	space_cross := children_space(n, cross, along({inner.w, inner.h}, cross))
 
@@ -604,10 +616,13 @@ arrange_children :: proc(i: u32, inner: Rect) #no_bounds_check {
 		SetScroll(scroll, n.id)
 	}
 
-	cursor := offset
+	step := n.config.Gap + extra
+	cursor := offset + used + f32(max(count - 1, 0)) * extra if reverse else offset
 	for c := i + 1; c < n.subtree_end; c = next_sibling(c) {
 		child := &state.nodes[c]
 		if child.floating do continue
+		sz := size_along(child.rect, main)
+		if reverse do cursor -= sz
 		at: f32
 		#partial switch n.config.Align {
 		case .Center: at = (space_cross - size_along(child.rect, cross)) / 2
@@ -616,7 +631,11 @@ arrange_children :: proc(i: u32, inner: Rect) #no_bounds_check {
 		pos := Vec2{cursor, at} if main == .Horizontal else Vec2{at, cursor}
 		child.rect.x = inner.x + pos.x - scroll.x
 		child.rect.y = inner.y + pos.y - scroll.y
-		cursor += size_along(child.rect, main) + n.config.Gap + extra
+		if reverse {
+			cursor -= step
+		} else {
+			cursor += sz + step
+		}
 		arrange(c)
 	}
 }
