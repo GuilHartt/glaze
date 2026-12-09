@@ -37,14 +37,14 @@ Glaze is an immediate-mode UI library for Odin with zero platform dependencies. 
 
 ## Highlights
 
-- **CSS-order Flexbox layout.** Four-pass sizing (`Fit`, `Fixed`, `Grow`, `Fill`) with `Shrink`, `Min`/`Max` bounds, wrapped text feeding back into measurement, per-axis scrolling (`Overlay` included), floating panels, and focus-trapped popup stacks.
-- **Automatic element IDs & purged storage.** Stable IDs derived from the call tree (`PushId` needed only in loops), paired with typed per-element `Storage` reclaimed automatically by an incremental sweep.
+- **CSS-order Flexbox layout.** Four-pass sizing (`Fit`, `Fixed`, `Grow`, `Fill`) with `Row`/`Column`/`RowReverse`/`ColumnReverse`, `Shrink`, `Min`/`Max` bounds, `SpaceBetween`/`SpaceAround`/`SpaceEvenly`, wrapped text feeding back into measurement, per-axis scrolling (`Overlay` included), floating panels, and focus-trapped popup stacks.
+- **Automatic element IDs & typed storage.** Stable IDs derived from the call tree (`MakeId`, `SetLastId`, and overloaded `PushId` accepting `u32`, `int`, `string`, or `ElementId`), paired with per-element `Storage` supporting both incremental-sweep transient entries and persistent UI state (`Persist = true`).
 - **Full interaction model.** Hover, press, click, double-click, multi-click count, keyboard focus navigation, `HitMode` routing, engine-owned key repeat, clipboard hooks, and type-safe drag-and-drop payloads.
 - **Rich typography & embedded icons.** Ships with Lato Regular and 594 Lucide icons merged into one atlas, plus custom/fallback fonts, word wrap, left/center/right/justified alignment, `MaxLines` truncation, `Ellipsis` (`…`), and cached line measurement.
-- **Batched vector renderer & custom drawing.** Dear ImGui-style draw list emitting one vertex/index buffer per frame with per-corner radii, per-side borders, 4-corner gradients, winding-safe geometric antialiasing, clip/AA stacks, and zero-allocation `ui.Custom` callbacks.
+- **Batched vector renderer & custom drawing.** Dear ImGui-style draw list emitting one vertex/index buffer per frame with per-corner radii, per-side borders, 4-corner gradients, analytic drop shadows (`BoxStyle.Shadow`), winding-safe geometric antialiasing, clip/AA stacks, and zero-allocation `ui.Custom` callbacks.
 - **Immediate-mode animations & paint transforms.** Built-in `Animate` (tweens), `Smooth` (exponential damp), `Spring`, O(1) paint-only `SetTransform` (`Offset`, `Scale`, `Opacity` without affecting layout), idle detection (`Animating`), and global `ReduceMotion`.
-- **Themeable widget kit, plotting & editor extensions.** Separate `widgets/` package (buttons, sliders, scrubbers, dropdowns, tab bars, text editors, color pickers), standalone `plot/` package (Cartesian, Pie/Donut, and Radar charts), and `extensions/` package (editor tools including a cubic Bézier curve editor and gradient ramp editor), all built strictly on `ui/`.
-- **One-file backends & DPI/UI zoom.** No platform types in `ui/`. Implement `Setup`, `Update`, and `Render` to target any graphics API, with Raylib included.
+- **Themeable widget kit, plotting & editor extensions.** Separate `widgets/` package (buttons, sliders, scrubbers, dropdowns, immediate-mode `TabBar`/`Tab`, scrollable `TreeNode`, `Modal` dialogs, text editors, color pickers), standalone `plot/` package (Cartesian, Pie/Donut, and Radar charts), and `extensions/` package (cubic Bézier curve editor and gradient ramp editor), all built strictly on `ui/`.
+- **Modular one-file backends & DPI/UI zoom.** No platform types in `ui/`. Ships with Raylib, OpenGL 3.3 Core, GLFW, and SDL3 backends, or implement `Setup`, `Update`, and `Render` to target any graphics API.
 
 ## Gallery
 
@@ -91,10 +91,26 @@ Glaze is an immediate-mode UI library for Odin with zero platform dependencies. 
   </tr>
   <tr>
     <td align="center" valign="top" width="50%">
-      <sub><strong>Tree views.</strong> Collapsible hierarchies, curved guidelines, custom leaf items, and embedded controls.</sub>
+      <sub><strong>Tree views.</strong> Collapsible hierarchies, curved guidelines, scrollable nodes, custom leaf items, and embedded controls.</sub>
     </td>
     <td align="center" valign="top" width="50%">
       <sub><strong>Menus & tooltips.</strong> Engine-style menu bars, multi-level cascading submenus, shortcuts, checkboxes, and tooltips.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Live OpenGL 3.3 Core 3D viewport with docked Glaze inspector" src="docs/images/opengl.png" width="100%">
+    </td>
+    <td align="center" valign="middle" width="50%">
+      <img alt="Centered Glaze modal dialog with drop shadow over dimmed workspace" src="docs/images/modal.png" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <sub><strong>OpenGL 3.3 Core & GLFW.</strong> Live 3D viewport with a docked inspector panel built with <code>TreeNode</code>, XYZ scrubbers, sliders, and color pickers.</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <sub><strong>Modal dialogs & drop shadows.</strong> Focus-trapped modal cards with dimmed backdrops, spring entrance, and analytic Gaussian drop shadows.</sub>
     </td>
   </tr>
 </table>
@@ -143,12 +159,12 @@ odin build examples/color -o:speed -disable-assert
 
 ### Layout, sizing & scrolling
 
-`Row` and `Column` lay out children along their main axis using CSS-style sizing: `ui.Fit()` hugs content, `ui.Fixed(px)` sets an exact size, `ui.Grow(weight)` expands from content size, and `ui.Fill(weight)` divides available space ignoring content. `Shrink`, `Min`, and `Max` live on the same `Sizing` struct (`{Kind = .Fit, Min = 120, Max = 320}`).
+`Row`, `Column`, `RowReverse`, and `ColumnReverse` lay out children along their main axis using CSS-style sizing: `ui.Fit()` hugs content, `ui.Fixed(px)` sets an exact size, `ui.Grow(weight)` expands from content size, and `ui.Fill(weight)` divides available space ignoring content. `Shrink`, `Min`, and `Max` live on the same `Sizing` struct (`{Kind = .Fit, Min = 120, Max = 320}`).
 
 Layout runs four passes in CSS order: intrinsic widths (inside-out), final widths (outside-in), intrinsic heights once every width is known (so wrapped text feeds back into height measurement), and positions (outside-in), followed by floating overlays.
 
-- **Alignment & spacing:** `Pad` (`ui.Edge(all)` or `ui.Edge(x, y)`), `Gap`, `Justify` (`Start`, `Center`, `End`, `SpaceBetween`), `Align` (`Start`, `Center`, `End`, `Stretch`), and `Clip`.
-- **Scrolling:** configured per axis via `Scroll` (`Auto`, `Reserve`, `Always`, `Hidden`, `Overlay`). Query or control scroll state with `ScrollOffset`, `SetScroll`, and `EnsureVisible`, and style bars globally (`SetScrollbarStyle`) or per subtree (`SetScrollbar`).
+- **Alignment & spacing:** `Pad` (`ui.Edge(all)` or `ui.Edge(x, y)`), `Gap`, `Justify` (`Start`, `Center`, `End`, `SpaceBetween`, `SpaceAround`, `SpaceEvenly`), `Align` (`Start`, `Center`, `End`, `Stretch`), and `Clip`.
+- **Scrolling:** configured per axis via `Scroll` (`Auto`, `Reserve`, `Always`, `Hidden`, `Overlay`). Query or control scroll state with `ScrollOffset`, `SetScroll`, and `EnsureVisible`, and style bars globally (`SetScrollbarStyle`) or per subtree (`SetScrollbar`). Scroll offsets persist across collapsed tree nodes and inactive tabs.
 - **Floating & manual scopes:** `Floating` places an out-of-flow subtree anchored to an `ElementId`, `Parent`, `Root`, or `Pointer` with `Offset` and `Pivot` (clamped to the viewport). Pair `OpenNode`, `OpenFloating`, and `OpenPopup` with `CloseNode` when authoring custom scoped widgets.
 - **Geometry queries:** `ElementRect`, `ContentRect`, `ContentSize`, and `ContentExtent` report the previous finished layout.
 
@@ -165,13 +181,13 @@ if ui.Row({Width = ui.Fill(), Height = ui.Fill(), Pad = ui.Edge(16), Gap = 16}) 
 
 ### Interaction, focus & drag-and-drop
 
-Element IDs derive automatically from the parent scope and call site (`LastId` returns the element just declared). Use `PushId`/`PopId` only inside loops. All interaction queries default to `LastId()` when `Element` is omitted.
+Element IDs derive automatically from the parent scope and call site (`LastId` returns the element just declared, `MakeId` derives a stable ID without adding a node, and `SetLastId` lets composite widgets point follow-up queries at their interactive header). Use `PushId`/`PopId` inside loops (`PushId` is overloaded for `u32`, `int`, `string`, and `ElementId`). All interaction queries default to `LastId()` when `Element` is omitted.
 
 - **Pointer queries:** `Hovered`, `Pressed`, `Clicked`, `DoubleClicked`, `ClickCount`, `Activated`, plus global ID queries (`HoveredId`, `PressedId`, `ClickedId`, `FocusedId`).
 - **Hit routing & input capture:** `HitMode` controls pointer ownership per node (`Auto`, `Stop`, `Pass`, `Ignore`). For games and editors, `WantCaptureMouse`, `WantCaptureKeyboard`, and `WantTextInput` report whether the UI owns pointer, keyboard, or text input (backed by per-frame `CaptureMouse`, `CaptureKeyboard`, `CaptureTextInput` hooks).
 - **Keyboard focus & input:** `Focusable`, `Focused`, `FocusVisible`, `RequestFocus`, `ClearFocus`, and `ClaimTab` (`Tab` / `Shift+Tab` navigate focusable elements; `Ctrl+Tab` escapes tab-claiming controls). Focus rings paint outside the box without shifting layout (`SetFocusStyle`, `CurrentFocusStyle`, `FocusMode`: `Keyboard` default, `Always`, `Never`). Key repeat (`SetKeyRepeat`), cursor shapes (`SetCursor`, `Cursor`), and clipboard access (`BindClipboard`) are engine-managed.
 - **Drag and drop:** type-safe payloads copied into the frame (zero heap allocation) via `Dragging`, `SetDragDropPayload`, `DragTarget`, and `AcceptDragDropPayload`.
-- **Per-element storage:** `ui.Storage(Element, T, Destroy)` persists state across frames keyed by `(ElementId, typeid)` and frees unused entries automatically via a fixed-budget incremental purge.
+- **Per-element storage:** `ui.Storage(Element, T, Destroy, Persist)` persists state across frames keyed by `(ElementId, typeid)`. Transient entries (`Persist = false`) are reclaimed automatically via a fixed-budget incremental purge; persistent entries (`Persist = true`) survive hidden subtrees (collapsed `TreeNode`s, inactive `Tab`s) until `ui.ClearStorage()` is called.
 
 ```odin
 if ui.Dragging(item_id) {
@@ -240,7 +256,7 @@ ui.Label(description, {Width = ui.Fill()}, {
 
 ### Drawing & custom widgets
 
-Every element accepts a `BoxStyle` with a flat `Color` or 4-corner `Gradient` background, independent per-corner `CornerRadius`, and independent per-side `BorderWidth` (single-sided and asymmetric borders bend smoothly around rounded corners). `ui.Image` renders textured quads with `ImageFit` (`Stretch`, `Contain`, `Cover`) and `Tint`.
+Every element accepts a `BoxStyle` with a flat `Color` or 4-corner `Gradient` background, independent per-corner `CornerRadius`, independent per-side `BorderWidth` (single-sided and asymmetric borders bend smoothly around rounded corners), and an optional `Shadow` (`Offset`, `Blur`, `Spread`, `Color`) tessellated as an analytic concentric Gaussian mesh with zero extra draw calls. `ui.Image` renders textured quads with `ImageFit` (`Stretch`, `Contain`, `Cover`) and `Tint`.
 
 For custom visuals, `ui.Custom` runs a draw callback once layout resolves, copying a local `User` struct into the frame buffer with zero heap allocation. Everything emitted lands in one batched vertex/index buffer per frame (splitting draw commands only when the texture or clip rect changes), with winding-safe geometric antialiasing, fast paths for axis-aligned rects, `PushClipRect`/`PopClipRect`, and `SetAntialias`/`PushAntialias`/`PopAntialias`.
 
@@ -276,7 +292,7 @@ draw_ring :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 ui.Custom(draw_ring, {Width = ui.Fixed(140), Height = ui.Fixed(140)}, User = f32(0.78))
 ```
 
-Available draw list primitives: `AddRectFilled`, `AddRectStroke`, `AddRectGradient`, `AddCircleFilled`, `AddCircleStroke`, `AddCircleGradient`, `AddArc`, `AddTriangleFilled`, `AddTriangleStroke`, `AddTriangleGradient`, `AddPolygonFilled`, `AddPolygonStroke`, `AddPolygonGradient`, `AddRegularPolygonFilled`, `AddRegularPolygonStroke`, `AddRegularPolygonGradient`, `AddLine`, `AddImage`, `AddImageGradient`, and `AddText`.
+Available draw list primitives: `AddRectFilled`, `AddRectStroke`, `AddRectGradient`, `AddRectShadow`, `AddCircleFilled`, `AddCircleStroke`, `AddCircleGradient`, `AddArc`, `AddTriangleFilled`, `AddTriangleStroke`, `AddTriangleGradient`, `AddPolygonFilled`, `AddPolygonStroke`, `AddPolygonGradient`, `AddRegularPolygonFilled`, `AddRegularPolygonStroke`, `AddRegularPolygonGradient`, `AddLine`, `AddImage`, `AddImageGradient`, and `AddText`.
 
 ### Animations & transforms
 
@@ -313,13 +329,14 @@ ui.SetTransform(panel, Offset = {0, (1 - t) * -10}, Scale = {scale, scale}, Opac
 
 ### Backends & scaling
 
-A backend is a single file implementing three entry points (`Setup`, `Update`, `Render`) and owns neither the window nor the main loop.
+Backends are single-file adapters that own neither the window nor the main loop. Glaze ships with an all-in-one Raylib backend as well as modular renderer and platform adapters that compose freely:
 
-- `Setup` registers clipboard callbacks (`BindClipboard`) and uploads the initial `FontAtlas()`.
-- `Update` feeds pointer, button, wheel, key, UTF-8 text, framebuffer size (`AddFramebufferSize`), platform DPI (`AddDpiScale`), and delta time (`AddDeltaTime`) through `ui.Add*`.
-- `Render` updates the atlas when `TakeAtlasUpdate()` reports dirty, draws the `DrawData()` commands with their clip rects and textures, and applies `Cursor()`.
+- **`backends/raylib`:** all-in-one Raylib input + renderer (`Setup`, `Update`, `Render`).
+- **`backends/opengl`:** pure OpenGL 3.3 Core renderer (`Setup`, `Shutdown`, `Render`, `WrapTexture`, `AddTextureFile`, `RemoveTexture`) that saves and restores host GL state so Glaze overlays cleanly on top of 3D engines.
+- **`backends/glfw`:** GLFW platform input, clipboard, DPI, and cursor adapter (`Setup`, `Shutdown`, `Update`, `OnScroll`, `OnChar`).
+- **`backends/sdl3`:** SDL3 event, clipboard, DPI, cursor, and IME text-input adapter (`Setup`, `Shutdown`, `ProcessEvent`, `Update`).
 
-Use `ui.SetUiScale` to zoom the entire UI independently of platform DPI, and `ui.BindError` to capture misuse reports in release builds.
+Pair `backends/opengl` with `backends/glfw` (see [`examples/opengl`](examples/opengl/main.odin)) or `backends/sdl3`, or write your own backend against `FontAtlas()`, `TakeAtlasUpdate()`, `DrawData()`, `Cursor()`, `BindClipboard`, and `ui.Add*`. Use `ui.SetUiScale` to zoom the entire UI independently of platform DPI, and `ui.BindError` to capture misuse reports in release builds.
 
 ## Widgets
 
@@ -328,11 +345,13 @@ The `widgets/` package is built strictly on top of `ui/` and uses `ui/` animatio
 | Category | Widgets & features | Examples |
 | :--- | :--- | :--- |
 | **Actions** | `Button` (optional `Icon`), `ButtonIcon`, `LinkButton` (`LinkUnderline`: `Hover`, `Always`, `Never`), `MenuButton` / `MenuButtonIcon` (nestable submenus, `MenuItem`) | [`buttons`](examples/buttons/main.odin) · [`menu`](examples/menu/main.odin) |
-| **Selection** | `Checkbox`, `RadioButton` (generic), `Switch`, `DropDown` (keyboard + mouse) | [`examples/selection`](examples/selection/main.odin) |
+| **Selection** | `Checkbox`, `RadioButton` (generic), `Switch`, `DropDown` (keyboard + mouse, auto-scrolling overflow, selected checkmark) | [`examples/selection`](examples/selection/main.odin) |
 | **Values** | `HSlider`, `VSlider`, `NumberInput` (generic numeric, drag scrub, bounds, decimals, `Prefix`/`Suffix`) | [`examples/slider`](examples/slider/main.odin) |
 | **Color** | `ColorField` (popup), `ColorPicker` (modular `ColorParts`: HSV square, hue/alpha rails, RGBA/HSV/Hex), `Swatch` | [`examples/color`](examples/color/main.odin) |
 | **Text** | `TextInput` (`FilterDigits`, `FilterDecimal`, `FilterHexadecimal`, `FilterUppercase`, `Mask`, `MaxChars`, `ReadOnly`), `TextEdit` (multi-line, wrap, Tab indent, selection, scroll) | [`text`](examples/text/main.odin) · [`textinput`](examples/textinput/main.odin) |
-| **Navigation & Layout** | `TabBar` (`TabClose`, `TabArrows`, `TabEdge`, `TabIndicator`, drag `Reorder`, `TabBarResult`, `Ctrl+Tab`), `TreeNode` / `TreeLeaf` / `TreeItem` (`TreeFlags`: `DefaultOpen`, `OpenOnArrow`, `OpenOnDoubleClick`, `NoArrow`, `Bullet`, `Lines`, `Selected`, `Framed`, `Leaf`), `Tooltip` / `TooltipBox` (`TooltipPlacement`, delay, warm re-hover, `AllowDisabled`), `HSeparator`, `VSeparator` | [`tabbar`](examples/tabbar/main.odin) · [`tree`](examples/tree/main.odin) · [`buttons`](examples/buttons/main.odin) |
+| **Navigation & Layout** | `TabBar` / `Tab` / `SelectTab` (immediate-mode scoped tabs, `TabClose`, `TabArrows`, `TabEdge`, `TabIndicator`, visual drag `Reorder`, `Ctrl+Tab`), `TreeNode` / `TreeLeaf` / `TreeItem` (`TreeFlags`: `DefaultOpen`, `OpenOnArrow`, `OpenOnDoubleClick`, `NoArrow`, `Bullet`, `Lines`, `Selected`, `Framed`, `Leaf`; native body scrolling & persistent state), `Modal` (`ModalFlags`: `CloseOnBackdrop`, `CloseOnEscape`, `NoCloseButton`, `NoHeader`), `Tooltip` / `TooltipBox` (`TooltipPlacement`, delay, warm re-hover, `AllowDisabled`), `HSeparator`, `VSeparator` | [`tabbar`](examples/tabbar/main.odin) · [`tree`](examples/tree/main.odin) · [`opengl`](examples/opengl/main.odin) · [`buttons`](examples/buttons/main.odin) |
+
+All container widgets (`TreeNode`, `TreeItem`, `TabBar`, `Modal`, `TooltipBox`) share `widgets.ContainerConfig` (`Width`, `Height`, `Gap`, `Justify`, `Align`, `Scroll`) and accept a `Direction` parameter so children can scroll or lay out directly without extra wrapper containers.
 
 ```odin
 theme := widgets.DefaultTheme()
@@ -442,7 +461,7 @@ canvas/      Shared 2D viewport utilities built on ui/: transforms, grid/ticks, 
 widgets/     Themeable widget kit built strictly on top of ui/
 plot/        Interactive Cartesian, Pie/Donut, and Radar charts built on ui/ and canvas/
 extensions/  Editor tools built on ui/, canvas/, and widgets/ (curve editor, gradient editor, etc.)
-backends/    One-file platform adapters (Raylib included: Setup, Update, Render)
+backends/    Modular platform & renderer adapters (Raylib, OpenGL 3.3 Core, GLFW, SDL3)
 examples/    Standalone runnable demos
 docs/        Changelog and visual assets
 ```

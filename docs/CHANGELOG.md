@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.12.0] - 2026-12-08
+
+### Added
+
+* analytic box drop shadows in `ui`: `Shadow` (`Offset`, `Blur`, `Spread`, `Color`) on `BoxStyle` and standalone `AddRectShadow`, tessellated as an adaptive concentric Gaussian mesh with independent per-corner radii, zero extra draw calls, shadow-aware clip culling, and interpolation in `ui.Animate`
+* `Direction.RowReverse` and `Direction.ColumnReverse` (plus `ui.RowReverse` and `ui.ColumnReverse` helpers) laying out children in reverse declaration order along either axis in a single zero-allocation pass
+* `Justify.SpaceAround` and `Justify.SpaceEvenly` main-axis distribution modes in `ui`
+* `ui.MakeId` for deriving stable element IDs without adding a layout node, `ui.SetLastId` for pointing implicit follow-up queries on composite widgets at their interactive header, and `ui.PushId` procedure overloads accepting `u32`, `int`, `string` (FNV-1a hashed), or `ElementId`
+* persistent storage support in `ui`: `Persist: bool = false` parameter on `ui.Storage` and `ui.ClearStorage()`, preserving `Scroll` offsets, collapsed `TreeNode` states, and nested `TabBar` state across hidden subtrees
+* modular backends:
+  * `backends/opengl`: pure OpenGL 3.3 Core renderer (`Setup`, `Shutdown`, `Render`, `WrapTexture`, `AddTextureFile`, `RemoveTexture`) with swizzled `GL_R8` font atlas and full host GL state save/restore
+  * `backends/glfw`: GLFW platform input, clipboard, DPI, and cursor adapter (`Setup`, `Shutdown`, `Update`, `OnScroll`, `OnChar`)
+  * `backends/sdl3`: SDL3 event, clipboard, DPI, cursor, and IME text-input adapter (`Setup`, `Shutdown`, `ProcessEvent`, `Update`)
+* `widgets.Modal` (`ModalConfig`, `ModalFlags`: `CloseOnBackdrop`, `CloseOnEscape`, `NoCloseButton`, `NoHeader`, `ModalStyle`, `CurrentModalStyle`): centered focus-trapped modal dialog with dimmed backdrop, spring entrance, and strict manual dismissal by default
+* `widgets.ContainerConfig` (`using widget: WidgetConfig`, `Gap`, `Justify`, `Align`, `Scroll`) shared across all container widgets (`TreeNode`, `TreeItem`, `TabBar`, `Modal`, `TooltipBox`)
+* immediate-mode `widgets.Tab` and `widgets.SelectTab` paired with `widgets.TabBar`, tracking active selection and visual drag order by stable `ElementId` without parallel slices or index tracking
+* `CheckboxStyle.BoxChecked` for smooth filled checked states and `DropDownStyle.MaxHeight` with automatic vertical scrolling, selected-item checkmark, and keyboard `EnsureVisible`
+* live 3D OpenGL 3.3 Core + GLFW inspector demo in `examples/opengl` and refreshed Retina 2x screenshots (`opengl.png`, `modal.png`, `tree.png`, `controls.png`, `tabs.png`) in `README.md`
+
+### Changed
+
+* refactored `widgets.TabBar` from a slice/index API (`Items: []TabItem`, `Current: ^int`, `Result: ^TabBarResult`) to an immediate-mode container (`if widgets.TabBar(...) { if widgets.Tab(..., &open) { ... } }`) with `ContainerConfig` and `Direction`
+* `widgets.TreeNode` applies `Height`, `Scroll`, `Gap`, `Justify`, `Align`, and `Direction` to its expanded body (scrolling branch guidelines together with children), and sets `ui.LastId()` to its header row so `ui.Clicked()`, `ui.DoubleClicked()`, `ui.Hovered()`, and `widgets.Tooltip()` work directly without a result struct
+* modernized `DefaultTheme`: 18x18 accent-filled `Checkbox` with 4px corners, raised `Button` vs. recessed `Text` inputs, clearly visible accent-tinted hover/pressed states in `DropDown` and `Menu`, pure neutral dark `Modal` card, and subtle default elevated drop shadows on popups (`DropDown`, `Menu`, `ColorField`, `Tooltip`, `Modal`, `GradientEditor`)
+* core `ui` engine refactored to O(1) ID lookups (`node_index`, `prev_index`), per-node `parent` links, sparse `texts`/`images`/`customs` side arrays, and O(1) duplicate ID detection in debug builds
+* rewrote `examples/tabbar` and `examples/tree` to showcase the simplified immediate-mode APIs and scrollable `TreeNode`
+
+### Removed
+
+* `widgets.TabItem`, `widgets.TabMove`, and `widgets.TabBarResult` (replaced by `widgets.Tab` + `Open: ^bool` + `widgets.SelectTab`)
+* `widgets.TreeResult` (replaced by standard `ui.Clicked()`, `ui.DoubleClicked()`, `ui.Hovered()`, and `ui.LastId()` queries)
+
+### Fixed
+
+* `Justify.SpaceBetween` no longer produces negative spacing when children overflow the container
+* `resolve_flex` locks initial grow/shrink direction and clamps shrunk sizes at `max(min, 0)` instead of going negative
+* leaf `ContentSize` is preserved accurately in `arrange`, and `Floating` nodes with `Grow > 0` (`ui.Fill()`/`ui.Grow()`) resolve against `viewport_size()`
+* `ui.EnsureVisible` walks `state.nodes[i].parent` cleanly with O(1) placement lookup
+* single-line `LabelStyle.Ellipsis` works without requiring `Wrap` or `MaxLines`, and long words truncate safely on UTF-8 rune boundaries
+* `FirstChild` and `NextSibling` work reliably even while the parent node is still open
+
 ## [0.11.1] - 2026-12-07
 
 ### Added
