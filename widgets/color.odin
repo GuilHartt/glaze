@@ -12,12 +12,13 @@ SwatchStyle :: struct {
 }
 
 // ColorFieldStyle is what the compact color row paints: the shared text style, the box each state paints,
-// the size of the chip beside the hex value, and the gap between them.
+// the size of the chip beside the hex value, the gap between them, and the popup panel width and shadow.
 ColorFieldStyle :: struct {
 	using common: WidgetStyle,
 	Box:          [WidgetState]ui.BoxStyle,
 	Chip:         f32,
 	Gap:          f32,
+	PanelWidth:   f32,
 	PanelShadow:  ui.Shadow,
 }
 
@@ -128,8 +129,8 @@ ColorPicker :: proc(
 	return false
 }
 
-// color_popup is the picker the compact field opens: a panel under the field, as wide as it, with the
-// controls in `Parts`.
+// color_popup is the picker the compact field opens: a floating panel under the field sized to
+// `Style.PanelWidth` (falling back to the field's width when zero).
 @(private="file")
 color_popup :: proc(Value: ^ui.Color, State: ^color_state, Element: ui.ElementId, Style: ^ColorFieldStyle, Parts: ColorParts) -> bool {
 	style := &theme.ColorPicker
@@ -137,8 +138,9 @@ color_popup :: proc(Value: ^ui.Color, State: ^color_state, Element: ui.ElementId
 
 	panel := Style.Box[.Default]
 	panel.Shadow = Style.PanelShadow
+	panel_w := Style.PanelWidth if Style.PanelWidth > 0 else rect.w
 	changed := false
-	if ui.Popup(Element, ui.AnchorKind.Parent, {0, rect.h + Style.Gap}, {}, {Width = ui.Fixed(rect.w), Pad = ui.Edge(Style.Pad.Left), Hit = .Pass}, panel) {
+	if ui.Popup(Element, ui.AnchorKind.Parent, {0, rect.h + Style.Gap}, {}, {Width = ui.Fixed(panel_w), Pad = ui.Edge(Style.Pad.Left), Hit = .Pass}, panel) {
 		if ui.Column({Width = ui.Fill(), Gap = style.Gap}) {
 			changed = color_controls(Value, State, Parts, style, false)
 		}

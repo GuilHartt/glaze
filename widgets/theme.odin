@@ -1,6 +1,9 @@
 #+feature global-context
 package widgets
 
+import "core:encoding/json"
+import "core:strconv"
+import "core:strings"
 import ui "../ui"
 
 // WidgetState is the interaction state a widget paints for. A widget picks one per frame from
@@ -121,6 +124,7 @@ Theme :: struct {
 	Menu:         MenuStyle,
 	Modal:        ModalStyle,
 	Radio:        RadioStyle,
+	Selectable:   SelectableStyle,
 	Slider:       SliderStyle,
 	Switch:       SwitchStyle,
 	TabBar:       TabBarStyle,
@@ -135,39 +139,78 @@ Theme :: struct {
 // DefaultTheme returns the built-in dark theme, with every widget default derived from its
 // tokens.
 DefaultTheme :: proc() -> Theme {
-	value := Theme{
-		common = {
-			Color = {
-				.Background      = ui.Hex(0x121212),
-				.Surface         = ui.Hex(0x1B1B1B),
-				.SurfaceHovered  = ui.Hex(0x252525),
-				.SurfacePressed  = ui.Hex(0x151515),
-				.SurfaceDisabled = ui.Hex(0x171717),
-				.Text            = ui.Hex(0xF2F2F2),
-				.Muted           = ui.Hex(0x8E8E8E),
-				.Disabled        = ui.Hex(0x565656),
-				.Accent          = ui.Hex(0x5B8CFF),
-				.BorderColor     = ui.Hex(0x2B2B2B),
-				.Focus           = ui.Hex(0x5B8CFF, 190),
-			},
-			Metric = {
-				.Radius   = 6,
-				.Gap      = 8,
-				.FontSize = 16,
-			},
-			Pad  = ui.Edge(12, 8),
-			Font = 0,
+	return BuildTheme({
+		Color = {
+			.Background      = ui.Hex(0x121212),
+			.Surface         = ui.Hex(0x1B1B1B),
+			.SurfaceHovered  = ui.Hex(0x252525),
+			.SurfacePressed  = ui.Hex(0x151515),
+			.SurfaceDisabled = ui.Hex(0x171717),
+			.Text            = ui.Hex(0xF2F2F2),
+			.Muted           = ui.Hex(0x8E8E8E),
+			.Disabled        = ui.Hex(0x565656),
+			.Accent          = ui.Hex(0x5B8CFF),
+			.BorderColor     = ui.Hex(0x2B2B2B),
+			.Focus           = ui.Hex(0x5B8CFF, 190),
 		},
-	}
+		Metric = {
+			.Radius   = 6,
+			.Gap      = 8,
+			.FontSize = 16,
+		},
+		Pad  = ui.Edge(12, 8),
+		Font = 0,
+	})
+}
+
+// is_light_color reports whether `Color` has high perceived luminance (used to pick contrasting
+// foregrounds and elevation shifts for both dark and light themes).
+@(private)
+is_light_color :: proc(Color: ui.Color) -> bool {
+	lum := 0.2126 * f32(Color.r) + 0.7152 * f32(Color.g) + 0.0722 * f32(Color.b)
+	return lum > 148
+}
+
+// contrast_text returns crisp dark or light foreground text over `Background`.
+@(private)
+contrast_text :: proc(Background: ui.Color) -> ui.Color {
+	return ui.Hex(0x121212) if is_light_color(Background) else ui.Hex(0xFFFFFF)
+}
+
+// BuildTheme derives every widget style from `Common`'s color, metric, padding, and font tokens.
+// Works uniformly for both dark and light palettes.
+BuildTheme :: proc(Common: ThemeCommon) -> Theme {
+	value := Theme{common = Common}
+
+	bg := value.Color[.Background]
+	surf := value.Color[.Surface]
+	surf_hov := value.Color[.SurfaceHovered]
+	surf_prs := value.Color[.SurfacePressed]
+	surf_dis := value.Color[.SurfaceDisabled]
+	txt := value.Color[.Text]
+	muted := value.Color[.Muted]
+	dis := value.Color[.Disabled]
+	acc := value.Color[.Accent]
+	border := value.Color[.BorderColor]
+
+	light := is_light_color(bg)
+	on_acc := contrast_text(acc)
+	acc_hov := ui.Blend(acc, ui.Hex(0x000000) if light else ui.Hex(0xFFFFFF), 0.12)
+	acc_prs := ui.Blend(acc, ui.Hex(0x000000), 0.16)
+	acc_dis := ui.Blend(surf_dis, acc, 0.35)
+	border_hi := ui.Blend(border, txt, 0.18)
+	shadow_a := u8(45 if light else 135)
+	shadow_soft := u8(35 if light else 75)
+
 	button_box := default_box(value)
-	button_box[.Default].Background = ui.Hex(0x222222)
-	button_box[.Default].BorderColor = ui.Hex(0x333333)
-	button_box[.Default].Shadow = {Offset = {0, 1}, Blur = 2, Color = ui.Hex(0x000000, 70)}
-	button_box[.Hovered].Background = ui.Hex(0x2B2B2B)
-	button_box[.Hovered].BorderColor = ui.Hex(0x424242)
-	button_box[.Hovered].Shadow = {Offset = {0, 1}, Blur = 3, Color = ui.Hex(0x000000, 85)}
-	button_box[.Pressed].Background = ui.Hex(0x191919)
-	button_box[.Pressed].BorderColor = ui.Hex(0x2E2E2E)
+	button_box[.Default].Background = ui.Blend(surf, txt, 0.04 if !light else 0.02)
+	button_box[.Default].BorderColor = ui.Blend(border, txt, 0.06)
+	button_box[.Default].Shadow = {Offset = {0, 1}, Blur = 2, Color = ui.Color{0, 0, 0, shadow_soft}}
+	button_box[.Hovered].Background = ui.Blend(surf_hov, txt, 0.03)
+	button_box[.Hovered].BorderColor = border_hi
+	button_box[.Hovered].Shadow = {Offset = {0, 1}, Blur = 3, Color = ui.Color{0, 0, 0, u8(min(int(shadow_soft) + 15, 255))}}
+	button_box[.Pressed].Background = surf_prs
+	button_box[.Pressed].BorderColor = border
 	value.Button = {
 		common = default_widget_style(value),
 		Box    = button_box,
@@ -182,7 +225,7 @@ DefaultTheme :: proc() -> Theme {
 		Gap    = value.Metric[.Gap],
 	}
 	value.ButtonIcon.Box[.Default].Background = {}
-	value.ButtonIcon.Box[.Hovered].Background = value.Color[.SurfaceHovered]
+	value.ButtonIcon.Box[.Hovered].Background = surf_hov
 	value.ButtonIcon.Box[.Disable].Background = {}
 	value.ButtonIcon.Box[.Default].BorderWidth = {}
 	value.ButtonIcon.Box[.Hovered].BorderWidth = {}
@@ -190,14 +233,13 @@ DefaultTheme :: proc() -> Theme {
 	value.ButtonIcon.Box[.Disable].BorderWidth = {}
 	value.ButtonIcon.Pad = ui.Edge(2)
 
-	accent_link := value.Color[.Accent]
 	value.LinkButton = {
 		common = {
 			Text = {
-				.Default = accent_link,
-				.Hovered = ui.Blend(accent_link, ui.Hex(0xFFFFFF), 0.25),
-				.Pressed = ui.Blend(accent_link, ui.Hex(0x000000), 0.15),
-				.Disable = value.Color[.Disabled],
+				.Default = acc,
+				.Hovered = acc_hov,
+				.Pressed = acc_prs,
+				.Disable = dis,
 			},
 			Font     = value.Font,
 			FontSize = value.Metric[.FontSize],
@@ -210,17 +252,13 @@ DefaultTheme :: proc() -> Theme {
 	check_corners := ui.Corners(4)
 	checkbox_box := default_box(value)
 	for &b in checkbox_box do b.CornerRadius = check_corners
-	checkbox_box[.Default].Background = ui.Hex(0x131313)
-	checkbox_box[.Default].BorderColor = ui.Hex(0x3B3B3B)
-	checkbox_box[.Hovered].Background = ui.Hex(0x191919)
-	checkbox_box[.Hovered].BorderColor = ui.Hex(0x525252)
-	checkbox_box[.Pressed].Background = ui.Hex(0x111111)
-	checkbox_box[.Pressed].BorderColor = ui.Hex(0x444444)
+	checkbox_box[.Default].Background = ui.Blend(bg, surf, 0.20)
+	checkbox_box[.Default].BorderColor = ui.Blend(border, txt, 0.14)
+	checkbox_box[.Hovered].Background = ui.Blend(bg, surf_hov, 0.45)
+	checkbox_box[.Hovered].BorderColor = ui.Blend(border, txt, 0.28)
+	checkbox_box[.Pressed].Background = bg
+	checkbox_box[.Pressed].BorderColor = border_hi
 
-	acc := value.Color[.Accent]
-	acc_hov := ui.Blend(acc, ui.Hex(0xFFFFFF), 0.12)
-	acc_prs := ui.Blend(acc, ui.Hex(0x000000), 0.12)
-	acc_dis := ui.Blend(value.Color[.SurfaceDisabled], acc, 0.35)
 	checkbox_checked := checkbox_box
 	checkbox_checked[.Default].Background, checkbox_checked[.Default].BorderColor = acc, acc
 	checkbox_checked[.Hovered].Background, checkbox_checked[.Hovered].BorderColor = acc_hov, acc_hov
@@ -232,10 +270,10 @@ DefaultTheme :: proc() -> Theme {
 		Box        = checkbox_box,
 		BoxChecked = checkbox_checked,
 		Check = {
-			.Default = ui.Hex(0xFFFFFF),
-			.Hovered = ui.Hex(0xFFFFFF),
-			.Pressed = ui.Hex(0xFFFFFF),
-			.Disable = ui.Hex(0x888888),
+			.Default = on_acc,
+			.Hovered = on_acc,
+			.Pressed = on_acc,
+			.Disable = dis,
 		},
 		Metric = 18,
 		Gap    = value.Metric[.Gap],
@@ -246,12 +284,49 @@ DefaultTheme :: proc() -> Theme {
 		Box    = checkbox_box,
 		Check  = {
 			.Default = acc,
-			.Hovered = ui.Blend(acc, ui.Hex(0xFFFFFF), 0.12),
+			.Hovered = acc_hov,
 			.Pressed = acc,
-			.Disable = value.Color[.Disabled],
+			.Disable = dis,
 		},
 		Metric = 18,
 		Gap    = value.Metric[.Gap],
+	}
+
+	sel_box := default_box(value)
+	sel_box[.Default].Background = surf
+	sel_box[.Default].BorderColor = border
+	sel_box[.Hovered].Background = surf_hov
+	sel_box[.Hovered].BorderColor = border_hi
+	sel_box[.Pressed].Background = surf_prs
+	sel_box[.Pressed].BorderColor = border
+
+	sel_active := sel_box
+	sel_active[.Default].Background  = ui.Color{acc.r, acc.g, acc.b, 48 if !light else 38}
+	sel_active[.Default].BorderColor = acc
+	sel_active[.Hovered].Background  = ui.Color{acc.r, acc.g, acc.b, 68 if !light else 56}
+	sel_active[.Hovered].BorderColor = acc_hov
+	sel_active[.Pressed].Background  = ui.Color{acc.r, acc.g, acc.b, 86 if !light else 74}
+	sel_active[.Pressed].BorderColor = acc_prs
+	sel_active[.Disable].Background  = ui.Color{acc.r, acc.g, acc.b, 22}
+	sel_active[.Disable].BorderColor = ui.Color{acc.r, acc.g, acc.b, 70}
+
+	sel_common := default_widget_style(value)
+	sel_common.Pad = ui.Edge(10, 6)
+	sel_common.Text[.Default] = muted
+	sel_common.Text[.Hovered] = txt
+	sel_common.Text[.Pressed] = txt
+	sel_text_active := txt if light else ui.Hex(0xFFFFFF)
+	value.Selectable = {
+		common      = sel_common,
+		Box         = sel_box,
+		BoxSelected = sel_active,
+		TextSelected = {
+			.Default = sel_text_active,
+			.Hovered = sel_text_active,
+			.Pressed = sel_text_active,
+			.Disable = dis,
+		},
+		Gap = 6,
 	}
 
 	value.ColorPicker = {
@@ -271,7 +346,7 @@ DefaultTheme :: proc() -> Theme {
 
 	value.Swatch = {
 		Corners = ui.Corners(value.Metric[.Radius] / 2),
-		Edge    = ui.Hex(0x000000, 90),
+		Edge    = ui.Color{0, 0, 0, 75 if light else 95},
 		Cell    = 6,
 	}
 
@@ -280,7 +355,8 @@ DefaultTheme :: proc() -> Theme {
 		Box         = default_box(value),
 		Chip        = 18,
 		Gap         = 10,
-		PanelShadow = {Offset = {0, 10}, Blur = 24, Spread = -2, Color = ui.Hex(0x000000, 130)},
+		PanelWidth  = 280,
+		PanelShadow = {Offset = {0, 10}, Blur = 24, Spread = -2, Color = ui.Color{0, 0, 0, shadow_a}},
 	}
 
 	value.DropDown = {
@@ -288,31 +364,31 @@ DefaultTheme :: proc() -> Theme {
 		Box    = default_box(value),
 		Item   = {
 			.Default = {},
-			.Hovered = ui.Color{acc.r, acc.g, acc.b, 68},
-			.Pressed = ui.Color{acc.r, acc.g, acc.b, 96},
+			.Hovered = ui.Color{acc.r, acc.g, acc.b, 68 if !light else 48},
+			.Pressed = ui.Color{acc.r, acc.g, acc.b, 96 if !light else 72},
 			.Disable = {},
 		},
 		Chevron = {
-			.Default = value.Color[.Muted],
-			.Hovered = value.Color[.Text],
-			.Pressed = value.Color[.Text],
-			.Disable = value.Color[.Disabled],
+			.Default = muted,
+			.Hovered = txt,
+			.Pressed = txt,
+			.Disable = dis,
 		},
 		TextGap     = value.Metric[.Gap],
 		PanelPad    = ui.Edge(4),
 		PanelGap    = 3,
 		MaxHeight   = 280,
-		PanelShadow = {Offset = {0, 8}, Blur = 22, Spread = -2, Color = ui.Hex(0x000000, 145)},
+		PanelShadow = {Offset = {0, 8}, Blur = 22, Spread = -2, Color = ui.Color{0, 0, 0, shadow_a}},
 	}
 
 	menu_item_corners := ui.Corners(max(value.Metric[.Radius] - 2, 0))
 	value.Menu = {
 		common = {
 			Text = {
-				.Default = value.Color[.Text],
-				.Hovered = value.Color[.Text],
-				.Pressed = value.Color[.Text],
-				.Disable = value.Color[.Disabled],
+				.Default = txt,
+				.Hovered = txt,
+				.Pressed = txt,
+				.Disable = dis,
 			},
 			Font     = value.Font,
 			FontSize = 14,
@@ -321,11 +397,11 @@ DefaultTheme :: proc() -> Theme {
 		Button     = value.Button,
 		IconButton = value.ButtonIcon,
 		Panel      = {
-			Background   = ui.Hex(0x202020),
-			BorderColor  = ui.Hex(0x323232),
+			Background   = ui.Blend(surf, surf_hov, 0.35) if !light else surf,
+			BorderColor  = border_hi,
 			BorderWidth  = ui.Edge(1),
 			CornerRadius = ui.Corners(value.Metric[.Radius]),
-			Shadow       = {Offset = {0, 8}, Blur = 24, Spread = -2, Color = ui.Hex(0x000000, 125)},
+			Shadow       = {Offset = {0, 8}, Blur = 24, Spread = -2, Color = ui.Color{0, 0, 0, shadow_a}},
 		},
 		PanelPad   = ui.Edge(4),
 		PanelGap   = 4,
@@ -333,21 +409,21 @@ DefaultTheme :: proc() -> Theme {
 		ItemGap    = 8,
 		Item       = {
 			.Default = {CornerRadius = menu_item_corners},
-			.Hovered = {Background = ui.Color{acc.r, acc.g, acc.b, 64}, CornerRadius = menu_item_corners},
-			.Pressed = {Background = ui.Color{acc.r, acc.g, acc.b, 92}, CornerRadius = menu_item_corners},
+			.Hovered = {Background = ui.Color{acc.r, acc.g, acc.b, 64 if !light else 48}, CornerRadius = menu_item_corners},
+			.Pressed = {Background = ui.Color{acc.r, acc.g, acc.b, 92 if !light else 72}, CornerRadius = menu_item_corners},
 			.Disable = {CornerRadius = menu_item_corners},
 		},
 		Icon = {
-			.Default = value.Color[.Muted],
-			.Hovered = value.Color[.Text],
-			.Pressed = value.Color[.Text],
-			.Disable = value.Color[.Disabled],
+			.Default = muted,
+			.Hovered = txt,
+			.Pressed = txt,
+			.Disable = dis,
 		},
 		Shortcut = {
-			.Default = value.Color[.Muted],
-			.Hovered = value.Color[.Muted],
-			.Pressed = value.Color[.Muted],
-			.Disable = value.Color[.Disabled],
+			.Default = muted,
+			.Hovered = muted,
+			.Pressed = muted,
+			.Disable = dis,
 		},
 		MinWidth  = 180,
 		IconSlot  = 16,
@@ -357,114 +433,109 @@ DefaultTheme :: proc() -> Theme {
 	value.TabBar = {
 		Font      = value.Font,
 		FontSize  = value.Metric[.FontSize],
-		// The hairline runs along the bottom of the strip, between the bar and the page, and the selected
-		// tab is drawn over it in the page's own tone, so the two read as one piece.
 		Strip = {
-			Background   = value.Color[.Background],
-			BorderColor  = value.Color[.BorderColor],
+			Background   = bg,
+			BorderColor  = border,
 			BorderWidth  = {Bottom = 1},
 			CornerRadius = {
 				TopLeft  = max(value.Metric[.Radius] - 1, 0),
 				TopRight = max(value.Metric[.Radius] - 1, 0),
 			},
 		},
-		StripPad = ui.Edge(8, 4),
-		// Tall enough to hold the text with room around it, so a tab reads as a raised piece of chrome.
+		StripPad  = ui.Edge(8, 4),
 		TabHeight = value.Metric[.FontSize] + 16,
 		TabGap    = 2,
 		Tab       = {
 			.Default = {Background = {}},
-			.Hovered = {Background = value.Color[.SurfaceHovered]},
-			.Pressed = {Background = value.Color[.SurfacePressed]},
+			.Hovered = {Background = surf_hov},
+			.Pressed = {Background = surf_prs},
 			.Disable = {Background = {}},
 		},
 		TabText = {
-			.Default = value.Color[.Muted],
-			.Hovered = value.Color[.Text],
-			.Pressed = value.Color[.Text],
-			.Disable = value.Color[.Disabled],
+			.Default = muted,
+			.Hovered = txt,
+			.Pressed = txt,
+			.Disable = dis,
 		},
 		TabPad = ui.Edge(10, 0),
 		Selected = {
-			.Default = {Background = value.Color[.Surface]},
-			.Hovered = {Background = value.Color[.Surface]},
-			.Pressed = {Background = value.Color[.Surface]},
-			.Disable = {Background = value.Color[.SurfaceDisabled]},
+			.Default = {Background = surf},
+			.Hovered = {Background = surf},
+			.Pressed = {Background = surf},
+			.Disable = {Background = surf_dis},
 		},
 		SelectedText = {
-			.Default = value.Color[.Text],
-			.Hovered = value.Color[.Text],
-			.Pressed = value.Color[.Text],
-			.Disable = value.Color[.Disabled],
+			.Default = txt,
+			.Hovered = txt,
+			.Pressed = txt,
+			.Disable = dis,
 		},
 		Icon = {
-			.Default = value.Color[.Muted],
-			.Hovered = value.Color[.Muted],
-			.Pressed = value.Color[.Muted],
-			.Disable = value.Color[.Disabled],
+			.Default = muted,
+			.Hovered = muted,
+			.Pressed = muted,
+			.Disable = dis,
 		},
-		IconGap = 6,
+		IconGap  = 6,
 		CloseGap = 8,
-		// The selected tab carries the page tone and covers the hairline, and the accent mark along its top
-		// says which one is current.
 		Indicator = {
 			Edge      = .Top,
 			Thickness = 2,
 			Color     = {
-				.Default = value.Color[.Accent],
-				.Hovered = value.Color[.Accent],
-				.Pressed = value.Color[.Accent],
-				.Disable = value.Color[.BorderColor],
+				.Default = acc,
+				.Hovered = acc,
+				.Pressed = acc,
+				.Disable = border,
 			},
 		},
 		PageCorners = ui.Corners(value.Metric[.Radius]),
-		PagePad = ui.Edge(24, 18),
-		PageGap = 0,
-		Close   = {
-			.Default = value.Color[.Muted],
-			.Hovered = value.Color[.Text],
-			.Pressed = value.Color[.Text],
-			.Disable = value.Color[.Disabled],
+		PagePad     = ui.Edge(24, 18),
+		PageGap     = 0,
+		Close       = {
+			.Default = muted,
+			.Hovered = txt,
+			.Pressed = txt,
+			.Disable = dis,
 		},
 		CloseSize = 14,
 		Arrows    = value.ButtonIcon,
-		// A strip of tabs wants a thinner bar than the rest of the frame, and no track behind it: only the
-		// thumb shows, so the bar never reads as a line crossing the strip.
 		Scrollbar = {
 			Track        = {},
-			Thumb        = {255, 255, 255, 70},
-			ThumbHovered = {255, 255, 255, 120},
+			Thumb        = {txt.r, txt.g, txt.b, 65},
+			ThumbHovered = {txt.r, txt.g, txt.b, 115},
 			Corners      = {2, 2, 2, 2},
 			Thickness    = 3,
 			Gap          = 2,
 		},
 	}
 
+	knob_base := ui.Hex(0xFFFFFF) if light else txt
+	knob_hi := ui.Hex(0xFFFFFF)
 	value.Switch = {
 		common = default_widget_style(value),
 		Track  = {
-			.Default = value.Color[.SurfaceHovered],
-			.Hovered = value.Color[.SurfacePressed],
-			.Pressed = value.Color[.SurfaceDisabled],
-			.Disable = value.Color[.SurfaceDisabled],
+			.Default = surf_hov,
+			.Hovered = surf_prs,
+			.Pressed = surf_dis,
+			.Disable = surf_dis,
 		},
 		TrackOn = {
-			.Default = value.Color[.Accent],
-			.Hovered = value.Color[.Accent],
-			.Pressed = value.Color[.Accent],
-			.Disable = ui.Blend(value.Color[.SurfaceDisabled], value.Color[.Accent], 0.30),
+			.Default = acc,
+			.Hovered = acc,
+			.Pressed = acc,
+			.Disable = ui.Blend(surf_dis, acc, 0.30),
 		},
 		Knob = {
-			.Default = value.Color[.Text],
-			.Hovered = value.Color[.Text],
-			.Pressed = ui.Hex(0xFFFFFF),
-			.Disable = ui.Hex(0x888888),
+			.Default = knob_base,
+			.Hovered = knob_base,
+			.Pressed = knob_hi,
+			.Disable = dis,
 		},
 		BorderColor = {
-			.Default = value.Color[.BorderColor],
-			.Hovered = value.Color[.BorderColor],
-			.Pressed = value.Color[.BorderColor],
-			.Disable = value.Color[.BorderColor],
+			.Default = border,
+			.Hovered = border,
+			.Pressed = border,
+			.Disable = border,
 		},
 		BorderWidth = ui.Edge(1),
 		Gap         = value.Metric[.Gap],
@@ -473,22 +544,22 @@ DefaultTheme :: proc() -> Theme {
 
 	value.Slider = {
 		Track = {
-			.Default = value.Color[.BorderColor],
-			.Hovered = value.Color[.BorderColor],
-			.Pressed = value.Color[.BorderColor],
-			.Disable = value.Color[.SurfaceHovered],
+			.Default = border,
+			.Hovered = border,
+			.Pressed = border,
+			.Disable = surf_hov,
 		},
 		Fill = {
-			.Default = value.Color[.Accent],
-			.Hovered = value.Color[.Accent],
-			.Pressed = value.Color[.Accent],
-			.Disable = value.Color[.Disabled],
+			.Default = acc,
+			.Hovered = acc,
+			.Pressed = acc,
+			.Disable = dis,
 		},
 		Knob = {
-			.Default = value.Color[.Text],
-			.Hovered = value.Color[.Text],
-			.Pressed = ui.Hex(0xFFFFFF),
-			.Disable = ui.Hex(0x888888),
+			.Default = acc if light else txt,
+			.Hovered = acc_hov if light else txt,
+			.Pressed = acc_prs if light else knob_hi,
+			.Disable = dis,
 		},
 		Height      = 24,
 		TrackHeight = 4,
@@ -497,20 +568,21 @@ DefaultTheme :: proc() -> Theme {
 	}
 
 	text_box := default_box(value)
-	text_box[.Default].Background = ui.Hex(0x111111)
-	text_box[.Default].BorderColor = ui.Hex(0x2B2B2B)
-	text_box[.Hovered].Background = ui.Hex(0x151515)
-	text_box[.Hovered].BorderColor = ui.Hex(0x3D3D3D)
-	text_box[.Pressed].Background = ui.Hex(0x101010)
-	text_box[.Pressed].BorderColor = ui.Hex(0x3D3D3D)
+	text_bg := bg if !light else ui.Blend(surf, ui.Hex(0xFFFFFF), 0.55)
+	text_box[.Default].Background = text_bg
+	text_box[.Default].BorderColor = border
+	text_box[.Hovered].Background = ui.Blend(text_bg, surf_hov, 0.35)
+	text_box[.Hovered].BorderColor = border_hi
+	text_box[.Pressed].Background = text_bg
+	text_box[.Pressed].BorderColor = border_hi
 	value.Text = {
 		common      = default_widget_style(value),
 		Box         = text_box,
-		Caret       = value.Color[.Text],
-		Selection   = ui.Hex(0x5B8CFF, 90),
-		Placeholder = value.Color[.Disabled],
-		Prefix      = value.Color[.Muted],
-		Suffix      = value.Color[.Muted],
+		Caret       = txt,
+		Selection   = {acc.r, acc.g, acc.b, 90 if !light else 70},
+		Placeholder = dis,
+		Prefix      = muted,
+		Suffix      = muted,
 	}
 
 	// The channel rows pack four fields into the picker width, so they follow the theme's field with a
@@ -520,19 +592,19 @@ DefaultTheme :: proc() -> Theme {
 	value.ColorPicker.Channel.FontSize = 13
 
 	value.Separator = {
-		Color     = value.Color[.BorderColor],
+		Color     = border,
 		Thickness = 1,
 	}
 
 	value.Tooltip = {
 		Box = {
-			Background   = ui.Hex(0x222222),
-			BorderColor  = value.Color[.BorderColor],
+			Background   = ui.Blend(surf, surf_hov, 0.45) if !light else surf,
+			BorderColor  = border,
 			BorderWidth  = ui.Edge(1),
 			CornerRadius = ui.Corners(max(value.Metric[.Radius] - 1, 0)),
-			Shadow       = {Offset = {0, 6}, Blur = 18, Spread = -2, Color = ui.Hex(0x000000, 115)},
+			Shadow       = {Offset = {0, 6}, Blur = 18, Spread = -2, Color = ui.Color{0, 0, 0, shadow_a}},
 		},
-		Text          = value.Color[.Text],
+		Text          = txt,
 		Font          = value.Font,
 		FontSize      = 13,
 		Pad           = ui.Edge(10, 6),
@@ -544,18 +616,18 @@ DefaultTheme :: proc() -> Theme {
 	}
 
 	value.Modal = {
-		Backdrop = ui.Hex(0x000000, 145),
+		Backdrop = ui.Color{0, 0, 0, 105 if light else 145},
 		Box = {
-			Background   = ui.Hex(0x1C1C1C),
-			BorderColor  = ui.Hex(0x303030),
+			Background   = surf,
+			BorderColor  = border_hi,
 			BorderWidth  = ui.Edge(1),
 			CornerRadius = ui.Corners(10),
-			Shadow       = {Offset = {0, 14}, Blur = 36, Spread = -4, Color = ui.Hex(0x000000, 165)},
+			Shadow       = {Offset = {0, 14}, Blur = 36, Spread = -4, Color = ui.Color{0, 0, 0, u8(min(int(shadow_a) + 25, 255))}},
 		},
 		HeaderPad   = ui.Edge(18, 12),
 		HeaderGap   = 10,
-		Divider     = value.Color[.BorderColor],
-		Title       = value.Color[.Text],
+		Divider     = border,
+		Title       = txt,
 		Font        = value.Font,
 		TitleSize   = 16,
 		CloseButton = value.ButtonIcon,
@@ -565,16 +637,14 @@ DefaultTheme :: proc() -> Theme {
 		Margin      = 24,
 	}
 
-	accent := value.Color[.Accent]
-	border := value.Color[.BorderColor]
 	tree_corners := ui.Corners(max(value.Metric[.Radius] - 2, 0))
 	value.Tree = {
 		common = {
 			Text = {
-				.Default = value.Color[.Text],
-				.Hovered = value.Color[.Text],
-				.Pressed = value.Color[.Text],
-				.Disable = value.Color[.Disabled],
+				.Default = txt,
+				.Hovered = txt,
+				.Pressed = txt,
+				.Disable = dis,
 			},
 			Font     = value.Font,
 			FontSize = value.Metric[.FontSize],
@@ -582,34 +652,34 @@ DefaultTheme :: proc() -> Theme {
 		},
 		Row = {
 			.Default = {CornerRadius = tree_corners},
-			.Hovered = {Background = value.Color[.SurfaceHovered], CornerRadius = tree_corners},
-			.Pressed = {Background = value.Color[.SurfacePressed], CornerRadius = tree_corners},
+			.Hovered = {Background = surf_hov, CornerRadius = tree_corners},
+			.Pressed = {Background = surf_prs, CornerRadius = tree_corners},
 			.Disable = {CornerRadius = tree_corners},
 		},
 		Selected = {
-			.Default = {Background = ui.Color{accent.r, accent.g, accent.b, 48}, CornerRadius = tree_corners},
-			.Hovered = {Background = ui.Color{accent.r, accent.g, accent.b, 68}, CornerRadius = tree_corners},
-			.Pressed = {Background = ui.Color{accent.r, accent.g, accent.b, 84}, CornerRadius = tree_corners},
-			.Disable = {Background = value.Color[.SurfaceDisabled], CornerRadius = tree_corners},
+			.Default = {Background = ui.Color{acc.r, acc.g, acc.b, 48 if !light else 38}, CornerRadius = tree_corners},
+			.Hovered = {Background = ui.Color{acc.r, acc.g, acc.b, 68 if !light else 56}, CornerRadius = tree_corners},
+			.Pressed = {Background = ui.Color{acc.r, acc.g, acc.b, 84 if !light else 72}, CornerRadius = tree_corners},
+			.Disable = {Background = surf_dis, CornerRadius = tree_corners},
 		},
 		Framed = default_box(value),
 		SelectedText = {
-			.Default = value.Color[.Text],
-			.Hovered = value.Color[.Text],
-			.Pressed = value.Color[.Text],
-			.Disable = value.Color[.Disabled],
+			.Default = txt,
+			.Hovered = txt,
+			.Pressed = txt,
+			.Disable = dis,
 		},
 		Icon = {
-			.Default = value.Color[.Muted],
-			.Hovered = value.Color[.Text],
-			.Pressed = value.Color[.Text],
-			.Disable = value.Color[.Disabled],
+			.Default = muted,
+			.Hovered = txt,
+			.Pressed = txt,
+			.Disable = dis,
 		},
 		Arrow = {
-			.Default = value.Color[.Muted],
-			.Hovered = value.Color[.Text],
-			.Pressed = value.Color[.Text],
-			.Disable = value.Color[.Disabled],
+			.Default = muted,
+			.Hovered = txt,
+			.Pressed = txt,
+			.Disable = dis,
 		},
 		ArrowSize     = 14,
 		ArrowGap      = 6,
@@ -617,23 +687,50 @@ DefaultTheme :: proc() -> Theme {
 		Indent        = 26,
 		RowGap        = 2,
 		BodyGap       = 2,
-		LineColor     = ui.Blend(border, value.Color[.Muted], 0.42),
+		LineColor     = ui.Blend(border, muted, 0.42),
 		LineThickness = 1.2,
 		BulletRadius  = 2.5,
 	}
 
-	value.Scrollbar = ui.CurrentScrollbarStyle()
+	sb := ui.CurrentScrollbarStyle()
+	sb.Track = {txt.r, txt.g, txt.b, 14}
+	sb.Thumb = {txt.r, txt.g, txt.b, 64}
+	sb.ThumbHovered = {txt.r, txt.g, txt.b, 118}
+	value.Scrollbar = sb
 	return value
 }
 
+// ThemeChangeProc is notified whenever `SetTheme` applies a new global theme.
+ThemeChangeProc :: #type proc(Theme: Theme)
+
+// OnThemeChange registers a callback invoked on every `SetTheme` call (used by sibling packages
+// like `plot` and `extensions` to stay synchronized with the active theme).
+OnThemeChange :: proc(Callback: ThemeChangeProc) {
+	if Callback == nil do return
+	for existing in theme_listeners[:theme_listener_count] {
+		if existing == Callback do return
+	}
+	if theme_listener_count < len(theme_listeners) {
+		theme_listeners[theme_listener_count] = Callback
+		theme_listener_count += 1
+	}
+	if theme_ready {
+		Callback(theme)
+	}
+}
+
 // SetTheme replaces the global theme, or restores `DefaultTheme()` when `Value` is nil. Widgets
-// declared after it use the new defaults, scroll bars take the theme's bar style, and the focus
-// ring takes its focus color.
+// declared after it use the new defaults, scroll bars take the theme's bar style, the focus ring
+// takes its focus color, and registered listeners (such as `plot` and `extensions`) are updated.
 SetTheme :: proc(Value: Maybe(Theme) = nil) {
 	resolved := Value.? or_else DefaultTheme()
 	theme = resolved
+	theme_ready = true
 	ui.SetScrollbarStyle(resolved.Scrollbar)
 	ui.SetFocusStyle({Color = resolved.Color[.Focus], Width = 1, Gap = 1})
+	for listener in theme_listeners[:theme_listener_count] {
+		listener(resolved)
+	}
 }
 
 // CurrentTheme returns a copy of the global theme, for changing one token or copying a widget
@@ -670,6 +767,11 @@ CurrentSliderStyle :: proc() -> SliderStyle {
 // CurrentRadioStyle returns a copy of the theme's radio style, for one call to extend.
 CurrentRadioStyle :: proc() -> RadioStyle {
 	return theme.Radio
+}
+
+// CurrentSelectableStyle returns a copy of the theme's selectable style, for one call to extend.
+CurrentSelectableStyle :: proc() -> SelectableStyle {
+	return theme.Selectable
 }
 
 // CurrentSwitchStyle returns a copy of the theme's switch style, for one call to extend.
@@ -819,7 +921,498 @@ default_box :: proc(Source: Theme) -> [WidgetState]ui.BoxStyle {
 @(private)
 theme: Theme
 
+@(private="file")
+theme_ready: bool
+
+@(private="file")
+theme_listeners: [16]ThemeChangeProc
+
+@(private="file")
+theme_listener_count: int
+
 @(init, private="file")
 init_theme :: proc() {
 	theme = DefaultTheme()
+	theme_ready = true
+	for listener in theme_listeners[:theme_listener_count] {
+		listener(theme)
+	}
+}
+
+// LoadThemeFile reads a JSON/JSON5 theme file from `Path` and returns the derived `Theme`.
+// Returns false on js/wasm targets where host filesystem access is unavailable (use `LoadThemeData`).
+LoadThemeFile :: proc(Path: string) -> (Theme, bool) {
+	when ODIN_OS == .JS {
+		return {}, false
+	} else {
+		data, ok := read_theme_file(Path)
+		if !ok do return {}, false
+		defer delete(data)
+		return LoadThemeData(data)
+	}
+}
+
+// LoadThemeData parses a Glaze JSON/JSON5 theme from bytes or a string, derives all widget styles
+// via `BuildTheme`, and applies any optional per-widget overrides under `"widgets"`.
+LoadThemeData :: proc{
+	load_theme_bytes,
+	load_theme_string,
+}
+
+@(private="file")
+load_theme_string :: proc(Text: string) -> (Theme, bool) {
+	return load_theme_bytes(transmute([]u8)Text)
+}
+
+@(private="file")
+load_theme_bytes :: proc(Data: []u8) -> (Theme, bool) {
+	if len(Data) == 0 do return {}, false
+
+	root, err := json.parse(Data, .JSON5, allocator = context.allocator)
+	if err != nil do return {}, false
+	defer json.destroy_value(root, context.allocator)
+
+	obj, is_obj := root.(json.Object)
+	if !is_obj do return {}, false
+
+	common := DefaultTheme().common
+	has_color: [ThemeColor]bool
+
+	if colors_val, ok := obj["colors"]; ok {
+		colors, ok_obj := colors_val.(json.Object)
+		if !ok_obj do return {}, false
+
+		if !opt_color(colors, "background",       &common.Color[.Background],      &has_color[.Background])      do return {}, false
+		if !opt_color(colors, "surface",          &common.Color[.Surface],         &has_color[.Surface])         do return {}, false
+		if !opt_color(colors, "surface_hovered",  &common.Color[.SurfaceHovered],  &has_color[.SurfaceHovered])  do return {}, false
+		if !opt_color(colors, "surface_pressed",  &common.Color[.SurfacePressed],  &has_color[.SurfacePressed])  do return {}, false
+		if !opt_color(colors, "surface_disabled", &common.Color[.SurfaceDisabled], &has_color[.SurfaceDisabled]) do return {}, false
+		if !opt_color(colors, "text",             &common.Color[.Text],            &has_color[.Text])            do return {}, false
+		if !opt_color(colors, "muted",            &common.Color[.Muted],           &has_color[.Muted])           do return {}, false
+		if !opt_color(colors, "disabled",         &common.Color[.Disabled],        &has_color[.Disabled])        do return {}, false
+		if !opt_color(colors, "accent",           &common.Color[.Accent],          &has_color[.Accent])          do return {}, false
+		if !opt_color(colors, "border",           &common.Color[.BorderColor],     &has_color[.BorderColor])     do return {}, false
+		if !opt_color(colors, "border_color",     &common.Color[.BorderColor],     &has_color[.BorderColor])     do return {}, false
+		if !opt_color(colors, "focus",            &common.Color[.Focus],           &has_color[.Focus])           do return {}, false
+
+		// Derive any omitted semantic tokens from the base palette so minimal themes stay cohesive.
+		bg := common.Color[.Background]
+		surf := common.Color[.Surface]
+		txt := common.Color[.Text]
+		acc := common.Color[.Accent]
+		light := is_light_color(bg)
+
+		if !has_color[.Surface] && has_color[.Background] {
+			surf = ui.Blend(bg, ui.Hex(0xFFFFFF), 0.06 if !light else 0.55)
+			common.Color[.Surface] = surf
+		}
+		if !has_color[.SurfaceHovered] && (has_color[.Surface] || has_color[.Background]) {
+			common.Color[.SurfaceHovered] = ui.Blend(surf, txt, 0.08 if !light else 0.07)
+		}
+		if !has_color[.SurfacePressed] && (has_color[.Surface] || has_color[.Background]) {
+			common.Color[.SurfacePressed] = ui.Blend(surf, bg, 0.45) if !light else ui.Blend(surf, txt, 0.13)
+		}
+		if !has_color[.SurfaceDisabled] && (has_color[.Surface] || has_color[.Background]) {
+			common.Color[.SurfaceDisabled] = ui.Blend(surf, bg, 0.40)
+		}
+		if !has_color[.Muted] && (has_color[.Text] || has_color[.Background]) {
+			common.Color[.Muted] = ui.Blend(txt, bg, 0.42)
+		}
+		if !has_color[.Disabled] && (has_color[.Text] || has_color[.Background]) {
+			common.Color[.Disabled] = ui.Blend(txt, bg, 0.65)
+		}
+		if !has_color[.BorderColor] && (has_color[.Surface] || has_color[.Background]) {
+			common.Color[.BorderColor] = ui.Blend(surf, txt, 0.14 if !light else 0.16)
+		}
+		if !has_color[.Focus] && has_color[.Accent] {
+			common.Color[.Focus] = ui.Color{acc.r, acc.g, acc.b, 190}
+		}
+	}
+
+	if metrics_val, ok := obj["metrics"]; ok {
+		metrics, ok_obj := metrics_val.(json.Object)
+		if !ok_obj do return {}, false
+		if !opt_f32(metrics, "radius",    &common.Metric[.Radius],   0) do return {}, false
+		if !opt_f32(metrics, "gap",       &common.Metric[.Gap],      0) do return {}, false
+		if !opt_f32(metrics, "font_size", &common.Metric[.FontSize], 1) do return {}, false
+	}
+
+	if pad_val, ok := obj["pad"]; ok {
+		pad, parsed := parse_json_edges(pad_val)
+		if !parsed do return {}, false
+		common.Pad = pad
+	}
+
+	result := BuildTheme(common)
+
+	if widgets_val, ok := obj["widgets"]; ok {
+		wobj, ok_obj := widgets_val.(json.Object)
+		if !ok_obj do return {}, false
+		if !apply_widget_overrides(&result, wobj) do return {}, false
+	}
+
+	return result, true
+}
+
+@(private="file")
+apply_widget_overrides :: proc(T: ^Theme, Obj: json.Object) -> bool {
+	if sub, ok := get_sub_object(Obj, "button"); ok {
+		if !apply_common_override(&T.Button.common, sub) do return false
+		if !apply_boxes_override(&T.Button.Box, sub) do return false
+		if !opt_f32(sub, "gap", &T.Button.Gap, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "button_icon"); ok {
+		if !apply_common_override(&T.ButtonIcon.common, sub) do return false
+		if !apply_boxes_override(&T.ButtonIcon.Box, sub) do return false
+		if !opt_f32(sub, "gap", &T.ButtonIcon.Gap, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "link_button"); ok {
+		if !apply_common_override(&T.LinkButton.common, sub) do return false
+		if !opt_f32(sub, "gap", &T.LinkButton.Gap, 0) do return false
+		if v, exists := sub["underline"]; exists {
+			s, is_str := v.(json.String)
+			if !is_str do return false
+			switch strings.to_lower(s, context.temp_allocator) {
+			case "hover":  T.LinkButton.Underline = .Hover
+			case "always": T.LinkButton.Underline = .Always
+			case "never":  T.LinkButton.Underline = .Never
+			case: return false
+			}
+		}
+	}
+	if sub, ok := get_sub_object(Obj, "checkbox"); ok {
+		if !apply_common_override(&T.Checkbox.common, sub) do return false
+		if !apply_boxes_override(&T.Checkbox.Box, sub) do return false
+		if !opt_color_all(sub, "check", &T.Checkbox.Check) do return false
+		if !opt_box_bg(sub, "checked_background", &T.Checkbox.BoxChecked[.Default]) do return false
+		if !opt_box_border(sub, "checked_border", &T.Checkbox.BoxChecked[.Default]) do return false
+		if !opt_f32(sub, "metric", &T.Checkbox.Metric, 1) do return false
+		if !opt_f32(sub, "gap", &T.Checkbox.Gap, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "radio"); ok {
+		if !apply_common_override(&T.Radio.common, sub) do return false
+		if !apply_boxes_override(&T.Radio.Box, sub) do return false
+		if !opt_color_all(sub, "check", &T.Radio.Check) do return false
+		if !opt_f32(sub, "metric", &T.Radio.Metric, 1) do return false
+		if !opt_f32(sub, "gap", &T.Radio.Gap, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "selectable"); ok {
+		if !apply_common_override(&T.Selectable.common, sub) do return false
+		if !apply_boxes_override(&T.Selectable.Box, sub) do return false
+		if !opt_box_bg(sub, "selected_background", &T.Selectable.BoxSelected[.Default]) do return false
+		if !opt_box_border(sub, "selected_border", &T.Selectable.BoxSelected[.Default]) do return false
+		if !opt_color_all(sub, "selected_text", &T.Selectable.TextSelected) do return false
+		if !opt_f32(sub, "gap", &T.Selectable.Gap, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "slider"); ok {
+		if !opt_color_all(sub, "track", &T.Slider.Track) do return false
+		if !opt_color_all(sub, "fill", &T.Slider.Fill) do return false
+		if !opt_color_all(sub, "knob", &T.Slider.Knob) do return false
+		if !opt_f32(sub, "height", &T.Slider.Height, 1) do return false
+		if !opt_f32(sub, "track_height", &T.Slider.TrackHeight, 1) do return false
+		if !opt_f32(sub, "knob_radius", &T.Slider.KnobRadius, 1) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "switch"); ok {
+		if !apply_common_override(&T.Switch.common, sub) do return false
+		if !opt_color_all(sub, "track", &T.Switch.Track) do return false
+		if !opt_color_all(sub, "track_on", &T.Switch.TrackOn) do return false
+		if !opt_color_all(sub, "knob", &T.Switch.Knob) do return false
+		if !opt_color_all(sub, "border", &T.Switch.BorderColor) do return false
+		if !opt_f32(sub, "metric", &T.Switch.Metric, 1) do return false
+		if !opt_f32(sub, "gap", &T.Switch.Gap, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "text"); ok {
+		if !apply_common_override(&T.Text.common, sub) do return false
+		if !apply_boxes_override(&T.Text.Box, sub) do return false
+		if !opt_color(sub, "caret", &T.Text.Caret) do return false
+		if !opt_color(sub, "selection", &T.Text.Selection) do return false
+		if !opt_color(sub, "placeholder", &T.Text.Placeholder) do return false
+		if !opt_color(sub, "prefix", &T.Text.Prefix) do return false
+		if !opt_color(sub, "suffix", &T.Text.Suffix) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "dropdown"); ok {
+		if !apply_common_override(&T.DropDown.common, sub) do return false
+		if !apply_boxes_override(&T.DropDown.Box, sub) do return false
+		if !opt_color(sub, "item_hovered", &T.DropDown.Item[.Hovered]) do return false
+		if !opt_color(sub, "item_pressed", &T.DropDown.Item[.Pressed]) do return false
+		if !opt_f32(sub, "max_height", &T.DropDown.MaxHeight, 1) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "menu"); ok {
+		if !apply_common_override(&T.Menu.common, sub) do return false
+		if !opt_box_override(&T.Menu.Panel, sub) do return false
+		if !opt_box_bg(sub, "item_hovered", &T.Menu.Item[.Hovered]) do return false
+		if !opt_box_bg(sub, "item_pressed", &T.Menu.Item[.Pressed]) do return false
+		if !opt_f32(sub, "min_width", &T.Menu.MinWidth, 1) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "modal"); ok {
+		if !opt_box_override(&T.Modal.Box, sub) do return false
+		if !opt_color(sub, "backdrop", &T.Modal.Backdrop) do return false
+		if !opt_color(sub, "divider", &T.Modal.Divider) do return false
+		if !opt_color(sub, "title", &T.Modal.Title) do return false
+		if !opt_f32(sub, "title_size", &T.Modal.TitleSize, 1) do return false
+		if !opt_f32(sub, "default_width", &T.Modal.DefaultW, 1) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "tabbar"); ok {
+		if !opt_box_override(&T.TabBar.Strip, sub) do return false
+		if !opt_box_bg(sub, "selected_background", &T.TabBar.Selected[.Default]) do return false
+		if !opt_color_all(sub, "indicator_color", &T.TabBar.Indicator.Color) do return false
+		if !opt_f32(sub, "indicator_thickness", &T.TabBar.Indicator.Thickness, 0) do return false
+		if !opt_f32(sub, "tab_height", &T.TabBar.TabHeight, 1) do return false
+		if !opt_f32(sub, "font_size", &T.TabBar.FontSize, 1) do return false
+		if v, exists := sub["indicator_edge"]; exists {
+			s, is_str := v.(json.String)
+			if !is_str do return false
+			switch strings.to_lower(s, context.temp_allocator) {
+			case "top":    T.TabBar.Indicator.Edge = .Top
+			case "bottom": T.TabBar.Indicator.Edge = .Bottom
+			case: return false
+			}
+		}
+	}
+	if sub, ok := get_sub_object(Obj, "tooltip"); ok {
+		if !opt_box_override(&T.Tooltip.Box, sub) do return false
+		if !opt_color(sub, "text", &T.Tooltip.Text) do return false
+		if !opt_f32(sub, "font_size", &T.Tooltip.FontSize, 1) do return false
+		if !opt_f32(sub, "max_width", &T.Tooltip.MaxWidth, 1) do return false
+		if !opt_f32(sub, "delay", &T.Tooltip.Delay, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "tree"); ok {
+		if !apply_common_override(&T.Tree.common, sub) do return false
+		if !opt_box_bg(sub, "row_hovered", &T.Tree.Row[.Hovered]) do return false
+		if !opt_box_bg(sub, "selected_background", &T.Tree.Selected[.Default]) do return false
+		if !opt_color(sub, "line_color", &T.Tree.LineColor) do return false
+		if !opt_f32(sub, "indent", &T.Tree.Indent, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "color_field"); ok {
+		if !apply_common_override(&T.ColorField.common, sub) do return false
+		if !apply_boxes_override(&T.ColorField.Box, sub) do return false
+		if !opt_f32(sub, "chip", &T.ColorField.Chip, 1) do return false
+		if !opt_f32(sub, "panel_width", &T.ColorField.PanelWidth, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "separator"); ok {
+		if !opt_color(sub, "color", &T.Separator.Color) do return false
+		if !opt_f32(sub, "thickness", &T.Separator.Thickness, 0) do return false
+	}
+	if sub, ok := get_sub_object(Obj, "scrollbar"); ok {
+		if !opt_color(sub, "track", &T.Scrollbar.Track) do return false
+		if !opt_color(sub, "thumb", &T.Scrollbar.Thumb) do return false
+		if !opt_color(sub, "thumb_hovered", &T.Scrollbar.ThumbHovered) do return false
+		if !opt_f32(sub, "thickness", &T.Scrollbar.Thickness, 1) do return false
+		if !opt_f32(sub, "gap", &T.Scrollbar.Gap, 0) do return false
+	}
+	return true
+}
+
+@(private="file")
+get_sub_object :: proc(Obj: json.Object, Key: string) -> (json.Object, bool) {
+	v, exists := Obj[Key]
+	if !exists do return nil, false
+	sub, ok := v.(json.Object)
+	return sub, ok
+}
+
+@(private="file")
+apply_common_override :: proc(C: ^WidgetStyle, Obj: json.Object) -> bool {
+	if !opt_color(Obj, "text", &C.Text[.Default]) do return false
+	if _, has_text := Obj["text"]; has_text {
+		C.Text[.Hovered] = C.Text[.Default]
+		C.Text[.Pressed] = C.Text[.Default]
+	}
+	if !opt_color(Obj, "text_hovered", &C.Text[.Hovered]) do return false
+	if !opt_color(Obj, "text_pressed", &C.Text[.Pressed]) do return false
+	if !opt_color(Obj, "text_disabled", &C.Text[.Disable]) do return false
+	if !opt_f32(Obj, "font_size", &C.FontSize, 1) do return false
+	if v, exists := Obj["pad"]; exists {
+		pad, ok := parse_json_edges(v)
+		if !ok do return false
+		C.Pad = pad
+	}
+	return true
+}
+
+@(private="file")
+apply_boxes_override :: proc(Boxes: ^[WidgetState]ui.BoxStyle, Obj: json.Object) -> bool {
+	if !opt_box_bg(Obj, "background", &Boxes[.Default]) do return false
+	if !opt_box_bg(Obj, "background_hovered", &Boxes[.Hovered]) do return false
+	if !opt_box_bg(Obj, "background_pressed", &Boxes[.Pressed]) do return false
+	if !opt_box_bg(Obj, "background_disabled", &Boxes[.Disable]) do return false
+	if !opt_box_border(Obj, "border", &Boxes[.Default]) do return false
+	if _, has_b := Obj["border"]; has_b {
+		Boxes[.Hovered].BorderColor = Boxes[.Default].BorderColor
+		Boxes[.Pressed].BorderColor = Boxes[.Default].BorderColor
+		Boxes[.Disable].BorderColor = Boxes[.Default].BorderColor
+	}
+	if !opt_box_border(Obj, "border_hovered", &Boxes[.Hovered]) do return false
+	if !opt_box_border(Obj, "border_pressed", &Boxes[.Pressed]) do return false
+	if v, exists := Obj["radius"]; exists {
+		r, ok := parse_json_f32(v)
+		if !ok do return false
+		corners := ui.Corners(max(r, 0))
+		for &b in Boxes do b.CornerRadius = corners
+	}
+	return true
+}
+
+@(private="file")
+opt_box_override :: proc(Box: ^ui.BoxStyle, Obj: json.Object) -> bool {
+	if !opt_box_bg(Obj, "background", Box) do return false
+	if !opt_box_border(Obj, "border", Box) do return false
+	if v, exists := Obj["radius"]; exists {
+		r, ok := parse_json_f32(v)
+		if !ok do return false
+		Box.CornerRadius = ui.Corners(max(r, 0))
+	}
+	return true
+}
+
+@(private="file")
+opt_box_bg :: proc(Obj: json.Object, Key: string, Box: ^ui.BoxStyle) -> bool {
+	v, exists := Obj[Key]
+	if !exists do return true
+	c, ok := parse_json_color(v)
+	if !ok do return false
+	Box.Background = c
+	return true
+}
+
+@(private="file")
+opt_box_border :: proc(Obj: json.Object, Key: string, Box: ^ui.BoxStyle) -> bool {
+	v, exists := Obj[Key]
+	if !exists do return true
+	c, ok := parse_json_color(v)
+	if !ok do return false
+	Box.BorderColor = c
+	return true
+}
+
+@(private="file")
+opt_color :: proc(Obj: json.Object, Key: string, Target: ^ui.Color, Flag: ^bool = nil) -> bool {
+	v, exists := Obj[Key]
+	if !exists do return true
+	c, ok := parse_json_color(v)
+	if !ok do return false
+	Target^ = c
+	if Flag != nil do Flag^ = true
+	return true
+}
+
+@(private="file")
+opt_color_all :: proc(Obj: json.Object, Key: string, Target: ^[WidgetState]ui.Color) -> bool {
+	v, exists := Obj[Key]
+	if !exists do return true
+	c, ok := parse_json_color(v)
+	if !ok do return false
+	Target[.Default] = c
+	Target[.Hovered] = c
+	Target[.Pressed] = c
+	return true
+}
+
+@(private="file")
+opt_f32 :: proc(Obj: json.Object, Key: string, Target: ^f32, Min: f32) -> bool {
+	v, exists := Obj[Key]
+	if !exists do return true
+	f, ok := parse_json_f32(v)
+	if !ok do return false
+	Target^ = max(f, Min)
+	return true
+}
+
+@(private="file")
+parse_json_f32 :: proc(Val: json.Value) -> (f32, bool) {
+	#partial switch v in Val {
+	case json.Float:   return f32(v), true
+	case json.Integer: return f32(v), true
+	}
+	return 0, false
+}
+
+@(private="file")
+parse_json_edges :: proc(Val: json.Value) -> (ui.Edges, bool) {
+	if f, ok := parse_json_f32(Val); ok {
+		return ui.Edge(max(f, 0)), true
+	}
+	arr, is_arr := Val.(json.Array)
+	if !is_arr do return {}, false
+
+	switch len(arr) {
+	case 1:
+		a, ok := parse_json_f32(arr[0])
+		if !ok do return {}, false
+		return ui.Edge(max(a, 0)), true
+	case 2:
+		x, ok0 := parse_json_f32(arr[0])
+		y, ok1 := parse_json_f32(arr[1])
+		if !ok0 || !ok1 do return {}, false
+		return ui.Edge(max(x, 0), max(y, 0)), true
+	case 4:
+		l, ok0 := parse_json_f32(arr[0])
+		t, ok1 := parse_json_f32(arr[1])
+		r, ok2 := parse_json_f32(arr[2])
+		b, ok3 := parse_json_f32(arr[3])
+		if !ok0 || !ok1 || !ok2 || !ok3 do return {}, false
+		return {Left = max(l, 0), Top = max(t, 0), Right = max(r, 0), Bottom = max(b, 0)}, true
+	}
+	return {}, false
+}
+
+@(private="file")
+parse_json_color :: proc(Val: json.Value) -> (ui.Color, bool) {
+	#partial switch v in Val {
+	case json.String:
+		return parse_hex_color(v)
+	case json.Array:
+		if len(v) != 3 && len(v) != 4 do return {}, false
+		r, ok0 := parse_json_f32(v[0])
+		g, ok1 := parse_json_f32(v[1])
+		b, ok2 := parse_json_f32(v[2])
+		if !ok0 || !ok1 || !ok2 do return {}, false
+		a: f32 = 255
+		if len(v) == 4 {
+			ok3: bool
+			a, ok3 = parse_json_f32(v[3])
+			if !ok3 do return {}, false
+		}
+		return ui.Color{
+			u8(clamp(r, 0, 255)),
+			u8(clamp(g, 0, 255)),
+			u8(clamp(b, 0, 255)),
+			u8(clamp(a, 0, 255)),
+		}, true
+	}
+	return {}, false
+}
+
+@(private="file")
+parse_hex_color :: proc(Raw: string) -> (ui.Color, bool) {
+	s := strings.trim_space(Raw)
+	if len(s) > 0 && s[0] == '#' do s = s[1:]
+
+	switch len(s) {
+	case 3, 4:
+		r, ok0 := strconv.parse_u64_of_base(s[0:1], 16)
+		g, ok1 := strconv.parse_u64_of_base(s[1:2], 16)
+		b, ok2 := strconv.parse_u64_of_base(s[2:3], 16)
+		if !ok0 || !ok1 || !ok2 do return {}, false
+		a: u64 = 15
+		if len(s) == 4 {
+			ok3: bool
+			a, ok3 = strconv.parse_u64_of_base(s[3:4], 16)
+			if !ok3 do return {}, false
+		}
+		return ui.Color{u8(r * 17), u8(g * 17), u8(b * 17), u8(a * 17)}, true
+	case 6, 8:
+		r, ok0 := strconv.parse_u64_of_base(s[0:2], 16)
+		g, ok1 := strconv.parse_u64_of_base(s[2:4], 16)
+		b, ok2 := strconv.parse_u64_of_base(s[4:6], 16)
+		if !ok0 || !ok1 || !ok2 do return {}, false
+		a: u64 = 255
+		if len(s) == 8 {
+			ok3: bool
+			a, ok3 = strconv.parse_u64_of_base(s[6:8], 16)
+			if !ok3 do return {}, false
+		}
+		return ui.Color{u8(r), u8(g), u8(b), u8(a)}, true
+	}
+	return {}, false
 }
