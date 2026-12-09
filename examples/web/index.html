@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Glaze — Interactive WebAssembly Showcase</title>
+	<style>
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: #121212;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+		}
+		#glaze {
+			display: block;
+			width: 100vw;
+			height: 100vh;
+			outline: none;
+			touch-action: none;
+		}
+		#loading {
+			position: fixed;
+			inset: 0;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			color: #8e8e8e;
+			font-size: 14px;
+			pointer-events: none;
+			transition: opacity 0.25s ease;
+		}
+		#loading.hidden {
+			opacity: 0;
+		}
+	</style>
+</head>
+<body>
+	<div id="loading">Loading Glaze WebAssembly showcase…</div>
+	<canvas id="glaze" tabindex="0"></canvas>
+	<script src="odin.js"></script>
+	<script>
+		window.addEventListener("load", async () => {
+			try {
+				const canvas = document.getElementById("glaze");
+				canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
+
+				const mem = new odin.WasmMemoryInterface();
+				const isLocal = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+				const wasmUrl = isLocal ? "glaze.wasm?t=" + Date.now() : "glaze.wasm";
+				await odin.runWasm(wasmUrl, null, undefined, mem);
+				document.getElementById("loading").classList.add("hidden");
+
+				const ex = mem.exports;
+				if (ex && ex.glaze_clipboard_enable) {
+					ex.glaze_clipboard_enable();
+					const encoder = new TextEncoder();
+					const decoder = new TextDecoder();
+
+					window.addEventListener("paste", (e) => {
+						const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+						e.preventDefault();
+						const bytes = encoder.encode(text);
+						const ptr = ex.glaze_clipboard_alloc(bytes.length);
+						if (bytes.length > 0 && ptr) {
+							new Uint8Array(mem.memory.buffer, ptr, bytes.length).set(bytes);
+						}
+						ex.glaze_clipboard_paste();
+					});
+
+					const fallbackCopy = (text) => {
+						const ta = document.createElement("textarea");
+						ta.value = text;
+						ta.style.position = "fixed";
+						ta.style.opacity = "0";
+						document.body.appendChild(ta);
+						ta.select();
+						try { document.execCommand("copy"); } catch (_) {}
+						document.body.removeChild(ta);
+					};
+
+					const syncClipboard = () => {
+						const n = ex.glaze_clipboard_take_dirty();
+						if (n >= 0) {
+							const ptr = ex.glaze_clipboard_ptr();
+							const text = n > 0 && ptr
+								? decoder.decode(new Uint8Array(mem.memory.buffer, ptr, n))
+								: "";
+							if (navigator.clipboard && navigator.clipboard.writeText) {
+								navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+							} else {
+								fallbackCopy(text);
+							}
+						}
+						window.requestAnimationFrame(syncClipboard);
+					};
+					window.requestAnimationFrame(syncClipboard);
+				}
+			} catch (err) {
+				document.getElementById("loading").textContent = "Failed to load WebAssembly: " + err;
+				console.error(err);
+			}
+		});
+	</script>
+</body>
+</html>
