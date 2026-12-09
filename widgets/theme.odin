@@ -2,7 +2,6 @@
 package widgets
 
 import "core:encoding/json"
-import "core:strconv"
 import "core:strings"
 import ui "../ui"
 
@@ -965,454 +964,285 @@ load_theme_string :: proc(Text: string) -> (Theme, bool) {
 }
 
 @(private="file")
+ThemeDoc :: struct {
+	colors: struct {
+		background, surface, surface_hovered, surface_pressed, surface_disabled: string,
+		text, muted, disabled, accent, border, border_color, focus:              string,
+	},
+	metrics: struct {
+		radius, gap, font_size: Maybe(f32),
+	},
+	pad:     []f32,
+	widgets: map[string]WidgetOverride,
+}
+
+@(private="file")
+WidgetOverride :: struct {
+	background, background_hovered, background_pressed, background_disabled: string,
+	border, border_hovered, border_pressed:                                  string,
+	text, text_hovered, text_pressed, text_disabled:                         string,
+	checked_background, checked_border, check:                               string,
+	selected_background, selected_border, selected_text:                     string,
+	item_hovered, item_pressed, row_hovered:                                 string,
+	track, track_on, fill, knob, color, thumb, thumb_hovered:                string,
+	caret, selection, placeholder, prefix, suffix:                           string,
+	backdrop, divider, title, line_color, indicator_color:                   string,
+	underline, indicator_edge:                                               string,
+	radius, font_size, gap, metric, height, track_height, knob_radius:       Maybe(f32),
+	max_height, min_width, title_size, default_width, tab_height:            Maybe(f32),
+	indicator_thickness, max_width, delay, indent, chip, panel_width:        Maybe(f32),
+	thickness:                                                               Maybe(f32),
+	pad:                                                                     []f32,
+}
+
+@(private="file")
 load_theme_bytes :: proc(Data: []u8) -> (Theme, bool) {
 	if len(Data) == 0 do return {}, false
 
-	root, err := json.parse(Data, .JSON5, allocator = context.allocator)
-	if err != nil do return {}, false
-	defer json.destroy_value(root, context.allocator)
-
-	obj, is_obj := root.(json.Object)
-	if !is_obj do return {}, false
+	doc: ThemeDoc
+	if json.unmarshal(Data, &doc, .JSON5, context.temp_allocator) != nil do return {}, false
 
 	common := DefaultTheme().common
-	has_color: [ThemeColor]bool
+	has: [ThemeColor]bool
 
-	if colors_val, ok := obj["colors"]; ok {
-		colors, ok_obj := colors_val.(json.Object)
-		if !ok_obj do return {}, false
+	c := doc.colors
+	if !hex_into(c.background,       &common.Color[.Background],      &has[.Background])      do return {}, false
+	if !hex_into(c.surface,          &common.Color[.Surface],         &has[.Surface])         do return {}, false
+	if !hex_into(c.surface_hovered,  &common.Color[.SurfaceHovered],  &has[.SurfaceHovered])  do return {}, false
+	if !hex_into(c.surface_pressed,  &common.Color[.SurfacePressed],  &has[.SurfacePressed])  do return {}, false
+	if !hex_into(c.surface_disabled, &common.Color[.SurfaceDisabled], &has[.SurfaceDisabled]) do return {}, false
+	if !hex_into(c.text,             &common.Color[.Text],            &has[.Text])            do return {}, false
+	if !hex_into(c.muted,            &common.Color[.Muted],           &has[.Muted])           do return {}, false
+	if !hex_into(c.disabled,         &common.Color[.Disabled],        &has[.Disabled])        do return {}, false
+	if !hex_into(c.accent,           &common.Color[.Accent],          &has[.Accent])          do return {}, false
+	if !hex_into(c.border,           &common.Color[.BorderColor],     &has[.BorderColor])     do return {}, false
+	if !hex_into(c.border_color,     &common.Color[.BorderColor],     &has[.BorderColor])     do return {}, false
+	if !hex_into(c.focus,            &common.Color[.Focus],           &has[.Focus])           do return {}, false
 
-		if !opt_color(colors, "background",       &common.Color[.Background],      &has_color[.Background])      do return {}, false
-		if !opt_color(colors, "surface",          &common.Color[.Surface],         &has_color[.Surface])         do return {}, false
-		if !opt_color(colors, "surface_hovered",  &common.Color[.SurfaceHovered],  &has_color[.SurfaceHovered])  do return {}, false
-		if !opt_color(colors, "surface_pressed",  &common.Color[.SurfacePressed],  &has_color[.SurfacePressed])  do return {}, false
-		if !opt_color(colors, "surface_disabled", &common.Color[.SurfaceDisabled], &has_color[.SurfaceDisabled]) do return {}, false
-		if !opt_color(colors, "text",             &common.Color[.Text],            &has_color[.Text])            do return {}, false
-		if !opt_color(colors, "muted",            &common.Color[.Muted],           &has_color[.Muted])           do return {}, false
-		if !opt_color(colors, "disabled",         &common.Color[.Disabled],        &has_color[.Disabled])        do return {}, false
-		if !opt_color(colors, "accent",           &common.Color[.Accent],          &has_color[.Accent])          do return {}, false
-		if !opt_color(colors, "border",           &common.Color[.BorderColor],     &has_color[.BorderColor])     do return {}, false
-		if !opt_color(colors, "border_color",     &common.Color[.BorderColor],     &has_color[.BorderColor])     do return {}, false
-		if !opt_color(colors, "focus",            &common.Color[.Focus],           &has_color[.Focus])           do return {}, false
-
-		// Derive any omitted semantic tokens from the base palette so minimal themes stay cohesive.
-		bg := common.Color[.Background]
-		surf := common.Color[.Surface]
-		txt := common.Color[.Text]
-		acc := common.Color[.Accent]
-		light := is_light_color(bg)
-
-		if !has_color[.Surface] && has_color[.Background] {
-			surf = ui.Blend(bg, ui.Hex(0xFFFFFF), 0.06 if !light else 0.55)
-			common.Color[.Surface] = surf
-		}
-		if !has_color[.SurfaceHovered] && (has_color[.Surface] || has_color[.Background]) {
-			common.Color[.SurfaceHovered] = ui.Blend(surf, txt, 0.08 if !light else 0.07)
-		}
-		if !has_color[.SurfacePressed] && (has_color[.Surface] || has_color[.Background]) {
-			common.Color[.SurfacePressed] = ui.Blend(surf, bg, 0.45) if !light else ui.Blend(surf, txt, 0.13)
-		}
-		if !has_color[.SurfaceDisabled] && (has_color[.Surface] || has_color[.Background]) {
-			common.Color[.SurfaceDisabled] = ui.Blend(surf, bg, 0.40)
-		}
-		if !has_color[.Muted] && (has_color[.Text] || has_color[.Background]) {
-			common.Color[.Muted] = ui.Blend(txt, bg, 0.42)
-		}
-		if !has_color[.Disabled] && (has_color[.Text] || has_color[.Background]) {
-			common.Color[.Disabled] = ui.Blend(txt, bg, 0.65)
-		}
-		if !has_color[.BorderColor] && (has_color[.Surface] || has_color[.Background]) {
-			common.Color[.BorderColor] = ui.Blend(surf, txt, 0.14 if !light else 0.16)
-		}
-		if !has_color[.Focus] && has_color[.Accent] {
-			common.Color[.Focus] = ui.Color{acc.r, acc.g, acc.b, 190}
-		}
+	// Auto-derive omitted semantic colors so minimal 4-color themes stay cohesive.
+	bg, surf, txt, acc := common.Color[.Background], common.Color[.Surface], common.Color[.Text], common.Color[.Accent]
+	light := is_light_color(bg)
+	if !has[.Surface] && has[.Background] {
+		surf = ui.Blend(bg, ui.Hex(0xFFFFFF), 0.06 if !light else 0.55)
+		common.Color[.Surface] = surf
 	}
+	if !has[.SurfaceHovered]  && (has[.Surface] || has[.Background]) do common.Color[.SurfaceHovered]  = ui.Blend(surf, txt, 0.08 if !light else 0.07)
+	if !has[.SurfacePressed]  && (has[.Surface] || has[.Background]) do common.Color[.SurfacePressed]  = ui.Blend(surf, bg, 0.45) if !light else ui.Blend(surf, txt, 0.13)
+	if !has[.SurfaceDisabled] && (has[.Surface] || has[.Background]) do common.Color[.SurfaceDisabled] = ui.Blend(surf, bg, 0.40)
+	if !has[.Muted]           && (has[.Text]    || has[.Background]) do common.Color[.Muted]           = ui.Blend(txt, bg, 0.42)
+	if !has[.Disabled]        && (has[.Text]    || has[.Background]) do common.Color[.Disabled]        = ui.Blend(txt, bg, 0.65)
+	if !has[.BorderColor]     && (has[.Surface] || has[.Background]) do common.Color[.BorderColor]     = ui.Blend(surf, txt, 0.14 if !light else 0.16)
+	if !has[.Focus]           && has[.Accent]                        do common.Color[.Focus]           = ui.Color{acc.r, acc.g, acc.b, 190}
 
-	if metrics_val, ok := obj["metrics"]; ok {
-		metrics, ok_obj := metrics_val.(json.Object)
-		if !ok_obj do return {}, false
-		if !opt_f32(metrics, "radius",    &common.Metric[.Radius],   0) do return {}, false
-		if !opt_f32(metrics, "gap",       &common.Metric[.Gap],      0) do return {}, false
-		if !opt_f32(metrics, "font_size", &common.Metric[.FontSize], 1) do return {}, false
-	}
-
-	if pad_val, ok := obj["pad"]; ok {
-		pad, parsed := parse_json_edges(pad_val)
-		if !parsed do return {}, false
+	if v, ok := doc.metrics.radius.?;    ok do common.Metric[.Radius]   = max(v, 0)
+	if v, ok := doc.metrics.gap.?;       ok do common.Metric[.Gap]      = max(v, 0)
+	if v, ok := doc.metrics.font_size.?; ok do common.Metric[.FontSize] = max(v, 1)
+	if len(doc.pad) > 0 {
+		pad, ok := slice_edges(doc.pad)
+		if !ok do return {}, false
 		common.Pad = pad
 	}
 
 	result := BuildTheme(common)
-
-	if widgets_val, ok := obj["widgets"]; ok {
-		wobj, ok_obj := widgets_val.(json.Object)
-		if !ok_obj do return {}, false
-		if !apply_widget_overrides(&result, wobj) do return {}, false
+	for name, ov in doc.widgets {
+		if !apply_widget_override(&result, name, ov) do return {}, false
 	}
-
 	return result, true
 }
 
 @(private="file")
-apply_widget_overrides :: proc(T: ^Theme, Obj: json.Object) -> bool {
-	if sub, ok := get_sub_object(Obj, "button"); ok {
-		if !apply_common_override(&T.Button.common, sub) do return false
-		if !apply_boxes_override(&T.Button.Box, sub) do return false
-		if !opt_f32(sub, "gap", &T.Button.Gap, 0) do return false
+apply_widget_override :: proc(T: ^Theme, Name: string, O: WidgetOverride) -> bool {
+	set_common :: proc(C: ^WidgetStyle, O: WidgetOverride) -> bool {
+		if !hex_into(O.text, &C.Text[.Default]) do return false
+		if len(O.text) > 0 do C.Text[.Hovered], C.Text[.Pressed] = C.Text[.Default], C.Text[.Default]
+		if !hex_into(O.text_hovered,  &C.Text[.Hovered]) do return false
+		if !hex_into(O.text_pressed,  &C.Text[.Pressed]) do return false
+		if !hex_into(O.text_disabled, &C.Text[.Disable]) do return false
+		if v, ok := O.font_size.?; ok do C.FontSize = max(v, 1)
+		if len(O.pad) > 0 {
+			pad, ok := slice_edges(O.pad)
+			if !ok do return false
+			C.Pad = pad
+		}
+		return true
 	}
-	if sub, ok := get_sub_object(Obj, "button_icon"); ok {
-		if !apply_common_override(&T.ButtonIcon.common, sub) do return false
-		if !apply_boxes_override(&T.ButtonIcon.Box, sub) do return false
-		if !opt_f32(sub, "gap", &T.ButtonIcon.Gap, 0) do return false
+	set_box :: proc(B: ^ui.BoxStyle, Bg, Border: string, Radius: Maybe(f32)) -> bool {
+		if c, has_c, ok := opt_hex(Bg); !ok { return false } else if has_c { B.Background = c }
+		if c, has_c, ok := opt_hex(Border); !ok { return false } else if has_c { B.BorderColor = c }
+		if r, ok := Radius.?; ok do B.CornerRadius = ui.Corners(max(r, 0))
+		return true
 	}
-	if sub, ok := get_sub_object(Obj, "link_button"); ok {
-		if !apply_common_override(&T.LinkButton.common, sub) do return false
-		if !opt_f32(sub, "gap", &T.LinkButton.Gap, 0) do return false
-		if v, exists := sub["underline"]; exists {
-			s, is_str := v.(json.String)
-			if !is_str do return false
-			switch strings.to_lower(s, context.temp_allocator) {
+	set_boxes :: proc(B: ^[WidgetState]ui.BoxStyle, O: WidgetOverride) -> bool {
+		if !set_box(&B[.Default], O.background,          O.border,         O.radius) do return false
+		if !set_box(&B[.Hovered], O.background_hovered,  O.border_hovered, O.radius) do return false
+		if !set_box(&B[.Pressed], O.background_pressed,  O.border_pressed, O.radius) do return false
+		if !set_box(&B[.Disable], O.background_disabled, "",               O.radius) do return false
+		if len(O.border) > 0 {
+			if len(O.border_hovered) == 0 do B[.Hovered].BorderColor = B[.Default].BorderColor
+			if len(O.border_pressed) == 0 do B[.Pressed].BorderColor = B[.Default].BorderColor
+			B[.Disable].BorderColor = B[.Default].BorderColor
+		}
+		return true
+	}
+	set_states :: proc(Hex: string, S: ^[WidgetState]ui.Color) -> bool {
+		c, has_c, ok := opt_hex(Hex)
+		if !ok do return false
+		if has_c do S[.Default], S[.Hovered], S[.Pressed] = c, c, c
+		return true
+	}
+
+	switch Name {
+	case "button":
+		if !set_common(&T.Button.common, O) || !set_boxes(&T.Button.Box, O) do return false
+		if v, ok := O.gap.?; ok do T.Button.Gap = max(v, 0)
+	case "button_icon":
+		if !set_common(&T.ButtonIcon.common, O) || !set_boxes(&T.ButtonIcon.Box, O) do return false
+		if v, ok := O.gap.?; ok do T.ButtonIcon.Gap = max(v, 0)
+	case "link_button":
+		if !set_common(&T.LinkButton.common, O) do return false
+		if v, ok := O.gap.?; ok do T.LinkButton.Gap = max(v, 0)
+		if len(O.underline) > 0 {
+			switch strings.to_lower(O.underline, context.temp_allocator) {
 			case "hover":  T.LinkButton.Underline = .Hover
 			case "always": T.LinkButton.Underline = .Always
 			case "never":  T.LinkButton.Underline = .Never
 			case: return false
 			}
 		}
-	}
-	if sub, ok := get_sub_object(Obj, "checkbox"); ok {
-		if !apply_common_override(&T.Checkbox.common, sub) do return false
-		if !apply_boxes_override(&T.Checkbox.Box, sub) do return false
-		if !opt_color_all(sub, "check", &T.Checkbox.Check) do return false
-		if !opt_box_bg(sub, "checked_background", &T.Checkbox.BoxChecked[.Default]) do return false
-		if !opt_box_border(sub, "checked_border", &T.Checkbox.BoxChecked[.Default]) do return false
-		if !opt_f32(sub, "metric", &T.Checkbox.Metric, 1) do return false
-		if !opt_f32(sub, "gap", &T.Checkbox.Gap, 0) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "radio"); ok {
-		if !apply_common_override(&T.Radio.common, sub) do return false
-		if !apply_boxes_override(&T.Radio.Box, sub) do return false
-		if !opt_color_all(sub, "check", &T.Radio.Check) do return false
-		if !opt_f32(sub, "metric", &T.Radio.Metric, 1) do return false
-		if !opt_f32(sub, "gap", &T.Radio.Gap, 0) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "selectable"); ok {
-		if !apply_common_override(&T.Selectable.common, sub) do return false
-		if !apply_boxes_override(&T.Selectable.Box, sub) do return false
-		if !opt_box_bg(sub, "selected_background", &T.Selectable.BoxSelected[.Default]) do return false
-		if !opt_box_border(sub, "selected_border", &T.Selectable.BoxSelected[.Default]) do return false
-		if !opt_color_all(sub, "selected_text", &T.Selectable.TextSelected) do return false
-		if !opt_f32(sub, "gap", &T.Selectable.Gap, 0) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "slider"); ok {
-		if !opt_color_all(sub, "track", &T.Slider.Track) do return false
-		if !opt_color_all(sub, "fill", &T.Slider.Fill) do return false
-		if !opt_color_all(sub, "knob", &T.Slider.Knob) do return false
-		if !opt_f32(sub, "height", &T.Slider.Height, 1) do return false
-		if !opt_f32(sub, "track_height", &T.Slider.TrackHeight, 1) do return false
-		if !opt_f32(sub, "knob_radius", &T.Slider.KnobRadius, 1) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "switch"); ok {
-		if !apply_common_override(&T.Switch.common, sub) do return false
-		if !opt_color_all(sub, "track", &T.Switch.Track) do return false
-		if !opt_color_all(sub, "track_on", &T.Switch.TrackOn) do return false
-		if !opt_color_all(sub, "knob", &T.Switch.Knob) do return false
-		if !opt_color_all(sub, "border", &T.Switch.BorderColor) do return false
-		if !opt_f32(sub, "metric", &T.Switch.Metric, 1) do return false
-		if !opt_f32(sub, "gap", &T.Switch.Gap, 0) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "text"); ok {
-		if !apply_common_override(&T.Text.common, sub) do return false
-		if !apply_boxes_override(&T.Text.Box, sub) do return false
-		if !opt_color(sub, "caret", &T.Text.Caret) do return false
-		if !opt_color(sub, "selection", &T.Text.Selection) do return false
-		if !opt_color(sub, "placeholder", &T.Text.Placeholder) do return false
-		if !opt_color(sub, "prefix", &T.Text.Prefix) do return false
-		if !opt_color(sub, "suffix", &T.Text.Suffix) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "dropdown"); ok {
-		if !apply_common_override(&T.DropDown.common, sub) do return false
-		if !apply_boxes_override(&T.DropDown.Box, sub) do return false
-		if !opt_color(sub, "item_hovered", &T.DropDown.Item[.Hovered]) do return false
-		if !opt_color(sub, "item_pressed", &T.DropDown.Item[.Pressed]) do return false
-		if !opt_f32(sub, "max_height", &T.DropDown.MaxHeight, 1) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "menu"); ok {
-		if !apply_common_override(&T.Menu.common, sub) do return false
-		if !opt_box_override(&T.Menu.Panel, sub) do return false
-		if !opt_box_bg(sub, "item_hovered", &T.Menu.Item[.Hovered]) do return false
-		if !opt_box_bg(sub, "item_pressed", &T.Menu.Item[.Pressed]) do return false
-		if !opt_f32(sub, "min_width", &T.Menu.MinWidth, 1) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "modal"); ok {
-		if !opt_box_override(&T.Modal.Box, sub) do return false
-		if !opt_color(sub, "backdrop", &T.Modal.Backdrop) do return false
-		if !opt_color(sub, "divider", &T.Modal.Divider) do return false
-		if !opt_color(sub, "title", &T.Modal.Title) do return false
-		if !opt_f32(sub, "title_size", &T.Modal.TitleSize, 1) do return false
-		if !opt_f32(sub, "default_width", &T.Modal.DefaultW, 1) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "tabbar"); ok {
-		if !opt_box_override(&T.TabBar.Strip, sub) do return false
-		if !opt_box_bg(sub, "selected_background", &T.TabBar.Selected[.Default]) do return false
-		if !opt_color_all(sub, "indicator_color", &T.TabBar.Indicator.Color) do return false
-		if !opt_f32(sub, "indicator_thickness", &T.TabBar.Indicator.Thickness, 0) do return false
-		if !opt_f32(sub, "tab_height", &T.TabBar.TabHeight, 1) do return false
-		if !opt_f32(sub, "font_size", &T.TabBar.FontSize, 1) do return false
-		if v, exists := sub["indicator_edge"]; exists {
-			s, is_str := v.(json.String)
-			if !is_str do return false
-			switch strings.to_lower(s, context.temp_allocator) {
+	case "checkbox":
+		if !set_common(&T.Checkbox.common, O) || !set_boxes(&T.Checkbox.Box, O) do return false
+		if !set_states(O.check, &T.Checkbox.Check) do return false
+		if !set_box(&T.Checkbox.BoxChecked[.Default], O.checked_background, O.checked_border, nil) do return false
+		if v, ok := O.metric.?; ok do T.Checkbox.Metric = max(v, 1)
+		if v, ok := O.gap.?;    ok do T.Checkbox.Gap = max(v, 0)
+	case "radio":
+		if !set_common(&T.Radio.common, O) || !set_boxes(&T.Radio.Box, O) do return false
+		if !set_states(O.check, &T.Radio.Check) do return false
+		if v, ok := O.metric.?; ok do T.Radio.Metric = max(v, 1)
+		if v, ok := O.gap.?;    ok do T.Radio.Gap = max(v, 0)
+	case "selectable":
+		if !set_common(&T.Selectable.common, O) || !set_boxes(&T.Selectable.Box, O) do return false
+		if !set_box(&T.Selectable.BoxSelected[.Default], O.selected_background, O.selected_border, nil) do return false
+		if !set_states(O.selected_text, &T.Selectable.TextSelected) do return false
+		if v, ok := O.gap.?; ok do T.Selectable.Gap = max(v, 0)
+	case "slider":
+		if !set_states(O.track, &T.Slider.Track) || !set_states(O.fill, &T.Slider.Fill) || !set_states(O.knob, &T.Slider.Knob) do return false
+		if v, ok := O.height.?;       ok do T.Slider.Height = max(v, 1)
+		if v, ok := O.track_height.?; ok do T.Slider.TrackHeight = max(v, 1)
+		if v, ok := O.knob_radius.?;  ok do T.Slider.KnobRadius = max(v, 1)
+	case "switch":
+		if !set_common(&T.Switch.common, O) do return false
+		if !set_states(O.track, &T.Switch.Track) || !set_states(O.track_on, &T.Switch.TrackOn) do return false
+		if !set_states(O.knob, &T.Switch.Knob) || !set_states(O.border, &T.Switch.BorderColor) do return false
+		if v, ok := O.metric.?; ok do T.Switch.Metric = max(v, 1)
+		if v, ok := O.gap.?;    ok do T.Switch.Gap = max(v, 0)
+	case "text":
+		if !set_common(&T.Text.common, O) || !set_boxes(&T.Text.Box, O) do return false
+		if !hex_into(O.caret, &T.Text.Caret) || !hex_into(O.selection, &T.Text.Selection) do return false
+		if !hex_into(O.placeholder, &T.Text.Placeholder) || !hex_into(O.prefix, &T.Text.Prefix) || !hex_into(O.suffix, &T.Text.Suffix) do return false
+	case "dropdown":
+		if !set_common(&T.DropDown.common, O) || !set_boxes(&T.DropDown.Box, O) do return false
+		if !hex_into(O.item_hovered, &T.DropDown.Item[.Hovered]) || !hex_into(O.item_pressed, &T.DropDown.Item[.Pressed]) do return false
+		if v, ok := O.max_height.?; ok do T.DropDown.MaxHeight = max(v, 1)
+	case "menu":
+		if !set_common(&T.Menu.common, O) || !set_box(&T.Menu.Panel, O.background, O.border, O.radius) do return false
+		if !set_box(&T.Menu.Item[.Hovered], O.item_hovered, "", nil) || !set_box(&T.Menu.Item[.Pressed], O.item_pressed, "", nil) do return false
+		if v, ok := O.min_width.?; ok do T.Menu.MinWidth = max(v, 1)
+	case "modal":
+		if !set_box(&T.Modal.Box, O.background, O.border, O.radius) do return false
+		if !hex_into(O.backdrop, &T.Modal.Backdrop) || !hex_into(O.divider, &T.Modal.Divider) || !hex_into(O.title, &T.Modal.Title) do return false
+		if v, ok := O.title_size.?;    ok do T.Modal.TitleSize = max(v, 1)
+		if v, ok := O.default_width.?; ok do T.Modal.DefaultW = max(v, 1)
+	case "tabbar":
+		if !set_box(&T.TabBar.Strip, O.background, O.border, O.radius) do return false
+		if !set_box(&T.TabBar.Selected[.Default], O.selected_background, "", nil) do return false
+		if !set_states(O.indicator_color, &T.TabBar.Indicator.Color) do return false
+		if v, ok := O.indicator_thickness.?; ok do T.TabBar.Indicator.Thickness = max(v, 0)
+		if v, ok := O.tab_height.?;          ok do T.TabBar.TabHeight = max(v, 1)
+		if v, ok := O.font_size.?;           ok do T.TabBar.FontSize = max(v, 1)
+		if len(O.indicator_edge) > 0 {
+			switch strings.to_lower(O.indicator_edge, context.temp_allocator) {
 			case "top":    T.TabBar.Indicator.Edge = .Top
 			case "bottom": T.TabBar.Indicator.Edge = .Bottom
 			case: return false
 			}
 		}
-	}
-	if sub, ok := get_sub_object(Obj, "tooltip"); ok {
-		if !opt_box_override(&T.Tooltip.Box, sub) do return false
-		if !opt_color(sub, "text", &T.Tooltip.Text) do return false
-		if !opt_f32(sub, "font_size", &T.Tooltip.FontSize, 1) do return false
-		if !opt_f32(sub, "max_width", &T.Tooltip.MaxWidth, 1) do return false
-		if !opt_f32(sub, "delay", &T.Tooltip.Delay, 0) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "tree"); ok {
-		if !apply_common_override(&T.Tree.common, sub) do return false
-		if !opt_box_bg(sub, "row_hovered", &T.Tree.Row[.Hovered]) do return false
-		if !opt_box_bg(sub, "selected_background", &T.Tree.Selected[.Default]) do return false
-		if !opt_color(sub, "line_color", &T.Tree.LineColor) do return false
-		if !opt_f32(sub, "indent", &T.Tree.Indent, 0) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "color_field"); ok {
-		if !apply_common_override(&T.ColorField.common, sub) do return false
-		if !apply_boxes_override(&T.ColorField.Box, sub) do return false
-		if !opt_f32(sub, "chip", &T.ColorField.Chip, 1) do return false
-		if !opt_f32(sub, "panel_width", &T.ColorField.PanelWidth, 0) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "separator"); ok {
-		if !opt_color(sub, "color", &T.Separator.Color) do return false
-		if !opt_f32(sub, "thickness", &T.Separator.Thickness, 0) do return false
-	}
-	if sub, ok := get_sub_object(Obj, "scrollbar"); ok {
-		if !opt_color(sub, "track", &T.Scrollbar.Track) do return false
-		if !opt_color(sub, "thumb", &T.Scrollbar.Thumb) do return false
-		if !opt_color(sub, "thumb_hovered", &T.Scrollbar.ThumbHovered) do return false
-		if !opt_f32(sub, "thickness", &T.Scrollbar.Thickness, 1) do return false
-		if !opt_f32(sub, "gap", &T.Scrollbar.Gap, 0) do return false
+	case "tooltip":
+		if !set_box(&T.Tooltip.Box, O.background, O.border, O.radius) || !hex_into(O.text, &T.Tooltip.Text) do return false
+		if v, ok := O.font_size.?; ok do T.Tooltip.FontSize = max(v, 1)
+		if v, ok := O.max_width.?; ok do T.Tooltip.MaxWidth = max(v, 1)
+		if v, ok := O.delay.?;     ok do T.Tooltip.Delay = max(v, 0)
+	case "tree":
+		if !set_common(&T.Tree.common, O) do return false
+		if !set_box(&T.Tree.Row[.Hovered], O.row_hovered, "", nil) || !set_box(&T.Tree.Selected[.Default], O.selected_background, "", nil) do return false
+		if !hex_into(O.line_color, &T.Tree.LineColor) do return false
+		if v, ok := O.indent.?; ok do T.Tree.Indent = max(v, 0)
+	case "color_field":
+		if !set_common(&T.ColorField.common, O) || !set_boxes(&T.ColorField.Box, O) do return false
+		if v, ok := O.chip.?;        ok do T.ColorField.Chip = max(v, 1)
+		if v, ok := O.panel_width.?; ok do T.ColorField.PanelWidth = max(v, 0)
+	case "separator":
+		if !hex_into(O.color, &T.Separator.Color) do return false
+		if v, ok := O.thickness.?; ok do T.Separator.Thickness = max(v, 0)
+	case "scrollbar":
+		if !hex_into(O.track, &T.Scrollbar.Track) || !hex_into(O.thumb, &T.Scrollbar.Thumb) || !hex_into(O.thumb_hovered, &T.Scrollbar.ThumbHovered) do return false
+		if v, ok := O.thickness.?; ok do T.Scrollbar.Thickness = max(v, 1)
+		if v, ok := O.gap.?;       ok do T.Scrollbar.Gap = max(v, 0)
 	}
 	return true
 }
 
 @(private="file")
-get_sub_object :: proc(Obj: json.Object, Key: string) -> (json.Object, bool) {
-	v, exists := Obj[Key]
-	if !exists do return nil, false
-	sub, ok := v.(json.Object)
-	return sub, ok
-}
-
-@(private="file")
-apply_common_override :: proc(C: ^WidgetStyle, Obj: json.Object) -> bool {
-	if !opt_color(Obj, "text", &C.Text[.Default]) do return false
-	if _, has_text := Obj["text"]; has_text {
-		C.Text[.Hovered] = C.Text[.Default]
-		C.Text[.Pressed] = C.Text[.Default]
-	}
-	if !opt_color(Obj, "text_hovered", &C.Text[.Hovered]) do return false
-	if !opt_color(Obj, "text_pressed", &C.Text[.Pressed]) do return false
-	if !opt_color(Obj, "text_disabled", &C.Text[.Disable]) do return false
-	if !opt_f32(Obj, "font_size", &C.FontSize, 1) do return false
-	if v, exists := Obj["pad"]; exists {
-		pad, ok := parse_json_edges(v)
-		if !ok do return false
-		C.Pad = pad
-	}
-	return true
-}
-
-@(private="file")
-apply_boxes_override :: proc(Boxes: ^[WidgetState]ui.BoxStyle, Obj: json.Object) -> bool {
-	if !opt_box_bg(Obj, "background", &Boxes[.Default]) do return false
-	if !opt_box_bg(Obj, "background_hovered", &Boxes[.Hovered]) do return false
-	if !opt_box_bg(Obj, "background_pressed", &Boxes[.Pressed]) do return false
-	if !opt_box_bg(Obj, "background_disabled", &Boxes[.Disable]) do return false
-	if !opt_box_border(Obj, "border", &Boxes[.Default]) do return false
-	if _, has_b := Obj["border"]; has_b {
-		Boxes[.Hovered].BorderColor = Boxes[.Default].BorderColor
-		Boxes[.Pressed].BorderColor = Boxes[.Default].BorderColor
-		Boxes[.Disable].BorderColor = Boxes[.Default].BorderColor
-	}
-	if !opt_box_border(Obj, "border_hovered", &Boxes[.Hovered]) do return false
-	if !opt_box_border(Obj, "border_pressed", &Boxes[.Pressed]) do return false
-	if v, exists := Obj["radius"]; exists {
-		r, ok := parse_json_f32(v)
-		if !ok do return false
-		corners := ui.Corners(max(r, 0))
-		for &b in Boxes do b.CornerRadius = corners
-	}
-	return true
-}
-
-@(private="file")
-opt_box_override :: proc(Box: ^ui.BoxStyle, Obj: json.Object) -> bool {
-	if !opt_box_bg(Obj, "background", Box) do return false
-	if !opt_box_border(Obj, "border", Box) do return false
-	if v, exists := Obj["radius"]; exists {
-		r, ok := parse_json_f32(v)
-		if !ok do return false
-		Box.CornerRadius = ui.Corners(max(r, 0))
-	}
-	return true
-}
-
-@(private="file")
-opt_box_bg :: proc(Obj: json.Object, Key: string, Box: ^ui.BoxStyle) -> bool {
-	v, exists := Obj[Key]
-	if !exists do return true
-	c, ok := parse_json_color(v)
-	if !ok do return false
-	Box.Background = c
-	return true
-}
-
-@(private="file")
-opt_box_border :: proc(Obj: json.Object, Key: string, Box: ^ui.BoxStyle) -> bool {
-	v, exists := Obj[Key]
-	if !exists do return true
-	c, ok := parse_json_color(v)
-	if !ok do return false
-	Box.BorderColor = c
-	return true
-}
-
-@(private="file")
-opt_color :: proc(Obj: json.Object, Key: string, Target: ^ui.Color, Flag: ^bool = nil) -> bool {
-	v, exists := Obj[Key]
-	if !exists do return true
-	c, ok := parse_json_color(v)
-	if !ok do return false
-	Target^ = c
-	if Flag != nil do Flag^ = true
-	return true
-}
-
-@(private="file")
-opt_color_all :: proc(Obj: json.Object, Key: string, Target: ^[WidgetState]ui.Color) -> bool {
-	v, exists := Obj[Key]
-	if !exists do return true
-	c, ok := parse_json_color(v)
-	if !ok do return false
-	Target[.Default] = c
-	Target[.Hovered] = c
-	Target[.Pressed] = c
-	return true
-}
-
-@(private="file")
-opt_f32 :: proc(Obj: json.Object, Key: string, Target: ^f32, Min: f32) -> bool {
-	v, exists := Obj[Key]
-	if !exists do return true
-	f, ok := parse_json_f32(v)
-	if !ok do return false
-	Target^ = max(f, Min)
-	return true
-}
-
-@(private="file")
-parse_json_f32 :: proc(Val: json.Value) -> (f32, bool) {
-	#partial switch v in Val {
-	case json.Float:   return f32(v), true
-	case json.Integer: return f32(v), true
-	}
-	return 0, false
-}
-
-@(private="file")
-parse_json_edges :: proc(Val: json.Value) -> (ui.Edges, bool) {
-	if f, ok := parse_json_f32(Val); ok {
-		return ui.Edge(max(f, 0)), true
-	}
-	arr, is_arr := Val.(json.Array)
-	if !is_arr do return {}, false
-
-	switch len(arr) {
-	case 1:
-		a, ok := parse_json_f32(arr[0])
-		if !ok do return {}, false
-		return ui.Edge(max(a, 0)), true
-	case 2:
-		x, ok0 := parse_json_f32(arr[0])
-		y, ok1 := parse_json_f32(arr[1])
-		if !ok0 || !ok1 do return {}, false
-		return ui.Edge(max(x, 0), max(y, 0)), true
-	case 4:
-		l, ok0 := parse_json_f32(arr[0])
-		t, ok1 := parse_json_f32(arr[1])
-		r, ok2 := parse_json_f32(arr[2])
-		b, ok3 := parse_json_f32(arr[3])
-		if !ok0 || !ok1 || !ok2 || !ok3 do return {}, false
-		return {Left = max(l, 0), Top = max(t, 0), Right = max(r, 0), Bottom = max(b, 0)}, true
+slice_edges :: proc(V: []f32) -> (ui.Edges, bool) {
+	switch len(V) {
+	case 1: return ui.Edge(max(V[0], 0)), true
+	case 2: return ui.Edge(max(V[0], 0), max(V[1], 0)), true
+	case 4: return {Left = max(V[0], 0), Top = max(V[1], 0), Right = max(V[2], 0), Bottom = max(V[3], 0)}, true
 	}
 	return {}, false
 }
 
 @(private="file")
-parse_json_color :: proc(Val: json.Value) -> (ui.Color, bool) {
-	#partial switch v in Val {
-	case json.String:
-		return parse_hex_color(v)
-	case json.Array:
-		if len(v) != 3 && len(v) != 4 do return {}, false
-		r, ok0 := parse_json_f32(v[0])
-		g, ok1 := parse_json_f32(v[1])
-		b, ok2 := parse_json_f32(v[2])
-		if !ok0 || !ok1 || !ok2 do return {}, false
-		a: f32 = 255
-		if len(v) == 4 {
-			ok3: bool
-			a, ok3 = parse_json_f32(v[3])
-			if !ok3 do return {}, false
-		}
-		return ui.Color{
-			u8(clamp(r, 0, 255)),
-			u8(clamp(g, 0, 255)),
-			u8(clamp(b, 0, 255)),
-			u8(clamp(a, 0, 255)),
-		}, true
+hex_into :: proc(Raw: string, Target: ^ui.Color, Flag: ^bool = nil) -> bool {
+	c, has, ok := opt_hex(Raw)
+	if !ok do return false
+	if has {
+		Target^ = c
+		if Flag != nil do Flag^ = true
 	}
-	return {}, false
+	return true
 }
 
 @(private="file")
-parse_hex_color :: proc(Raw: string) -> (ui.Color, bool) {
+opt_hex :: proc(Raw: string) -> (col: ui.Color, present, ok: bool) {
 	s := strings.trim_space(Raw)
-	if len(s) > 0 && s[0] == '#' do s = s[1:]
+	if len(s) == 0 do return {}, false, true
+	if s[0] == '#' do s = s[1:]
+
+	nib :: proc(b: u8) -> (u8, bool) {
+		switch b {
+		case '0'..='9': return b - '0', true
+		case 'a'..='f': return b - 'a' + 10, true
+		case 'A'..='F': return b - 'A' + 10, true
+		}
+		return 0, false
+	}
 
 	switch len(s) {
 	case 3, 4:
-		r, ok0 := strconv.parse_u64_of_base(s[0:1], 16)
-		g, ok1 := strconv.parse_u64_of_base(s[1:2], 16)
-		b, ok2 := strconv.parse_u64_of_base(s[2:3], 16)
-		if !ok0 || !ok1 || !ok2 do return {}, false
-		a: u64 = 15
-		if len(s) == 4 {
-			ok3: bool
-			a, ok3 = strconv.parse_u64_of_base(s[3:4], 16)
-			if !ok3 do return {}, false
-		}
-		return ui.Color{u8(r * 17), u8(g * 17), u8(b * 17), u8(a * 17)}, true
+		r, ok0 := nib(s[0]); g, ok1 := nib(s[1]); b, ok2 := nib(s[2])
+		a, ok3 := u8(15), true
+		if len(s) == 4 do a, ok3 = nib(s[3])
+		if !(ok0 && ok1 && ok2 && ok3) do return {}, false, false
+		return {r * 17, g * 17, b * 17, a * 17}, true, true
 	case 6, 8:
-		r, ok0 := strconv.parse_u64_of_base(s[0:2], 16)
-		g, ok1 := strconv.parse_u64_of_base(s[2:4], 16)
-		b, ok2 := strconv.parse_u64_of_base(s[4:6], 16)
-		if !ok0 || !ok1 || !ok2 do return {}, false
-		a: u64 = 255
-		if len(s) == 8 {
-			ok3: bool
-			a, ok3 = strconv.parse_u64_of_base(s[6:8], 16)
-			if !ok3 do return {}, false
-		}
-		return ui.Color{u8(r), u8(g), u8(b), u8(a)}, true
+		r0, o0 := nib(s[0]); r1, o1 := nib(s[1])
+		g0, o2 := nib(s[2]); g1, o3 := nib(s[3])
+		b0, o4 := nib(s[4]); b1, o5 := nib(s[5])
+		a0, a1, o6, o7 := u8(15), u8(15), true, true
+		if len(s) == 8 { a0, o6 = nib(s[6]); a1, o7 = nib(s[7]) }
+		if !(o0 && o1 && o2 && o3 && o4 && o5 && o6 && o7) do return {}, false, false
+		return {r0 << 4 | r1, g0 << 4 | g1, b0 << 4 | b1, a0 << 4 | a1}, true, true
 	}
-	return {}, false
+	return {}, false, false
 }
