@@ -29,7 +29,10 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Check core packages (native & wasm)
+      - name: Build vendor STB libraries (Linux)
+        run: make -C "$(odin root)/vendor/stb/src"
+
+      - name: Check core packages (native)
         run: |
           odin check ui -no-entry-point
           odin check canvas -no-entry-point
