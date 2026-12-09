@@ -29,6 +29,9 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Install wasm-ld (lld)
+        run: sudo apt-get update && sudo apt-get install -y lld
+
       - name: Build vendor STB libraries (Linux)
         run: (cd "$(odin root)/vendor/stb/src" && bash build_stb.sh)
 
