@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://guilhartt.github.io/glaze/"><strong>Live Demo</strong></a> ·
   <a href="#highlights">Highlights</a> ·
   <a href="#gallery">Gallery</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -19,16 +20,23 @@
   <a href="#plotting">Plotting</a> ·
   <a href="#extensions">Extensions</a> ·
   <a href="#architecture">Architecture</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="docs/CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
+  <a href="https://guilhartt.github.io/glaze/"><img alt="Live Demo" src="https://img.shields.io/badge/demo-WebAssembly%20Live-5B8CFF?logo=webassembly&logoColor=white"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1f1f1f"></a>
-  <img alt="Odin" src="https://img.shields.io/badge/odin-dev--2026--11-1f1f1f">
+  <img alt="Odin" src="https://img.shields.io/badge/odin-dev--2026--12-1f1f1f">
+  <a href="https://github.com/sponsors/GuilHartt"><img alt="Sponsor" src="https://img.shields.io/badge/sponsor-GuilHartt-1f1f1f?logo=github-sponsors&logoColor=ea4aaa"></a>
 </p>
 
 <p align="center">
   <img alt="Glaze UI telemetry dashboard showcase" src="docs/images/showcase.png" width="880">
+</p>
+
+<p align="center">
+  <a href="https://guilhartt.github.io/glaze/"><strong>Try the interactive WebAssembly showcase live in your browser &rarr;</strong></a>
 </p>
 
 ---
@@ -43,8 +51,8 @@ Glaze is an immediate-mode UI library for Odin with zero platform dependencies. 
 - **Rich typography & embedded icons.** Ships with Lato Regular and 594 Lucide icons merged into one atlas, plus custom/fallback fonts, word wrap, left/center/right/justified alignment, `MaxLines` truncation, `Ellipsis` (`…`), and cached line measurement.
 - **Batched vector renderer & custom drawing.** Dear ImGui-style draw list emitting one vertex/index buffer per frame with per-corner radii, per-side borders, 4-corner gradients, analytic drop shadows (`BoxStyle.Shadow`), winding-safe geometric antialiasing, clip/AA stacks, and zero-allocation `ui.Custom` callbacks.
 - **Immediate-mode animations & paint transforms.** Built-in `Animate` (tweens), `Smooth` (exponential damp), `Spring`, O(1) paint-only `SetTransform` (`Offset`, `Scale`, `Opacity` without affecting layout), idle detection (`Animating`), and global `ReduceMotion`.
-- **Themeable widget kit, plotting & editor extensions.** Separate `widgets/` package (buttons, sliders, scrubbers, dropdowns, immediate-mode `TabBar`/`Tab`, scrollable `TreeNode`, `Modal` dialogs, text editors, color pickers), standalone `plot/` package (Cartesian, Pie/Donut, and Radar charts), and `extensions/` package (cubic Bézier curve editor and gradient ramp editor), all built strictly on `ui/`.
-- **Modular one-file backends & DPI/UI zoom.** No platform types in `ui/`. Ships with Raylib, OpenGL 3.3 Core, GLFW, and SDL3 backends, or implement `Setup`, `Update`, and `Render` to target any graphics API.
+- **Themeable widget kit, JSON themes, plotting & editor extensions.** Separate `widgets/` package (buttons, `Selectable` framed toggles/radios, sliders, scrubbers, dropdowns, immediate-mode `TabBar`/`Tab`, scrollable `TreeNode`, `Modal` dialogs, text editors, color pickers) with a JSON/JSON5 theme loader (`LoadThemeFile`, `LoadThemeData`, `BuildTheme`) and 17 ready-to-use dark and light themes in `themes/`, plus `plot/` (Cartesian, Pie/Donut, Radar) and `extensions/` (cubic Bézier curve editor and gradient ramp editor) that synchronize automatically with `widgets.SetTheme`.
+- **Modular one-file backends (desktop & WebAssembly) & DPI/UI zoom.** No platform types in `ui/`. Ships with Raylib, OpenGL 3.3 Core, GLFW, SDL3, and WebAssembly/WebGL2 (`backends/web`) backends, or implement `Setup`, `Update`, and `Render` to target any graphics API.
 
 ## Gallery
 
@@ -335,6 +343,7 @@ Backends are single-file adapters that own neither the window nor the main loop.
 - **`backends/opengl`:** pure OpenGL 3.3 Core renderer (`Setup`, `Shutdown`, `Render`, `WrapTexture`, `AddTextureFile`, `RemoveTexture`) that saves and restores host GL state so Glaze overlays cleanly on top of 3D engines.
 - **`backends/glfw`:** GLFW platform input, clipboard, DPI, and cursor adapter (`Setup`, `Shutdown`, `Update`, `OnScroll`, `OnChar`).
 - **`backends/sdl3`:** SDL3 event, clipboard, DPI, cursor, and IME text-input adapter (`Setup`, `Shutdown`, `ProcessEvent`, `Update`).
+- **`backends/web`:** WebAssembly (`js_wasm32`) + WebGL2 renderer and DOM input/clipboard/cursor adapter built on Odin's standard `core:sys/wasm/js` and `vendor:wasm/WebGL` (`Setup`, `Shutdown`, `Update`, `Clear`, `Render`, `WrapTexture`). Powers the [live interactive showcase](https://guilhartt.github.io/glaze/) (`examples/web`).
 
 Pair `backends/opengl` with `backends/glfw` (see [`examples/opengl`](examples/opengl/main.odin)) or `backends/sdl3`, or write your own backend against `FontAtlas()`, `TakeAtlasUpdate()`, `DrawData()`, `Cursor()`, `BindClipboard`, and `ui.Add*`. Use `ui.SetUiScale` to zoom the entire UI independently of platform DPI, and `ui.BindError` to capture misuse reports in release builds.
 
@@ -345,23 +354,26 @@ The `widgets/` package is built strictly on top of `ui/` and uses `ui/` animatio
 | Category | Widgets & features | Examples |
 | :--- | :--- | :--- |
 | **Actions** | `Button` (optional `Icon`), `ButtonIcon`, `LinkButton` (`LinkUnderline`: `Hover`, `Always`, `Never`), `MenuButton` / `MenuButtonIcon` (nestable submenus, `MenuItem`) | [`buttons`](examples/buttons/main.odin) · [`menu`](examples/menu/main.odin) |
-| **Selection** | `Checkbox`, `RadioButton` (generic), `Switch`, `DropDown` (keyboard + mouse, auto-scrolling overflow, selected checkmark) | [`examples/selection`](examples/selection/main.odin) |
+| **Selection** | `Checkbox`, `RadioButton` (generic), `Selectable` (framed toggle `^bool` and radio `^$T, Value` for labels, icons, or both), `Switch`, `DropDown` (keyboard + mouse, auto-scrolling overflow, selected checkmark) | [`examples/selection`](examples/selection/main.odin) |
 | **Values** | `HSlider`, `VSlider`, `NumberInput` (generic numeric, drag scrub, bounds, decimals, `Prefix`/`Suffix`) | [`examples/slider`](examples/slider/main.odin) |
-| **Color** | `ColorField` (popup), `ColorPicker` (modular `ColorParts`: HSV square, hue/alpha rails, RGBA/HSV/Hex), `Swatch` | [`examples/color`](examples/color/main.odin) |
+| **Color** | `ColorField` (popup with configurable `PanelWidth`), `ColorPicker` (modular `ColorParts`: HSV square, hue/alpha rails, RGBA/HSV/Hex), `Swatch` | [`examples/color`](examples/color/main.odin) |
 | **Text** | `TextInput` (`FilterDigits`, `FilterDecimal`, `FilterHexadecimal`, `FilterUppercase`, `Mask`, `MaxChars`, `ReadOnly`), `TextEdit` (multi-line, wrap, Tab indent, selection, scroll) | [`text`](examples/text/main.odin) · [`textinput`](examples/textinput/main.odin) |
 | **Navigation & Layout** | `TabBar` / `Tab` / `SelectTab` (immediate-mode scoped tabs, `TabClose`, `TabArrows`, `TabEdge`, `TabIndicator`, visual drag `Reorder`, `Ctrl+Tab`), `TreeNode` / `TreeLeaf` / `TreeItem` (`TreeFlags`: `DefaultOpen`, `OpenOnArrow`, `OpenOnDoubleClick`, `NoArrow`, `Bullet`, `Lines`, `Selected`, `Framed`, `Leaf`; native body scrolling & persistent state), `Modal` (`ModalFlags`: `CloseOnBackdrop`, `CloseOnEscape`, `NoCloseButton`, `NoHeader`), `Tooltip` / `TooltipBox` (`TooltipPlacement`, delay, warm re-hover, `AllowDisabled`), `HSeparator`, `VSeparator` | [`tabbar`](examples/tabbar/main.odin) · [`tree`](examples/tree/main.odin) · [`opengl`](examples/opengl/main.odin) · [`buttons`](examples/buttons/main.odin) |
 
 All container widgets (`TreeNode`, `TreeItem`, `TabBar`, `Modal`, `TooltipBox`) share `widgets.ContainerConfig` (`Width`, `Height`, `Gap`, `Justify`, `Align`, `Scroll`) and accept a `Direction` parameter so children can scroll or lay out directly without extra wrapper containers.
 
+Load any JSON/JSON5 theme from disk (`LoadThemeFile`) or embedded bytes (`LoadThemeData`), or derive a full dark/light theme programmatically via `BuildTheme`. Calling `widgets.SetTheme` automatically updates `widgets`, `ui` scrollbars and focus rings, `plot`, and `extensions`. Seventeen curated open-source themes (including Nord, Gruvbox Dark/Light, Catppuccin Mocha/Latte, Dracula, Tokyo Night, Rosé Pine, Solarized, One Dark, Everforest, Kanagawa, Monokai Pro, and GitHub Light) are included in [`themes/`](themes/):
+
 ```odin
-theme := widgets.DefaultTheme()
-theme.Color[.Accent] = ui.Hex(0x8B5CF6)
-widgets.SetTheme(theme)
+// Load from a JSON/JSON5 file at runtime (desktop) or embed with #load (desktop & WASM)
+if nord, ok := widgets.LoadThemeFile("themes/nord.json"); ok {
+	widgets.SetTheme(nord)
+}
 ```
 
 ## Plotting
 
-The `plot/` package is built strictly on top of `ui/` with no dependency on `widgets/`. All series procedures are generic over Odin numeric slices and styled via `PlotStyle` / `SetPlotStyle` and per-series `SeriesStyle`.
+The `plot/` package is built on top of `ui/` and `canvas/` and synchronizes its colors automatically with `widgets.SetTheme` (while respecting explicit `SetPlotStyle` overrides). All series procedures are generic over Odin numeric slices and styled via `PlotStyle` / `SetPlotStyle` and per-series `SeriesStyle`.
 
 - **Cartesian (`Plot` / `OpenPlot` / `ClosePlot`):** `Line`, `Shaded`, `Scatter`, `Bars`, `HLine`, and `VLine` with marker shapes (`Circle`, `Square`, `Diamond`, `Triangle`, `Cross`). Supports left-drag pan, cursor-anchored wheel zoom, right-drag box-zoom, double-click auto-fit, clickable legends, live rolling windows, `PlotFlags` (`Crosshairs`, `Equal`, `NoPan`, `NoZoom`, `NoBoxSelect`, etc.), `AxisFlags` (`AutoFit`, `LockMin`, `LockMax`, `Invert`, etc.), and coordinate queries (`IsPlotHovered`, `PlotMousePos`, `PlotToPixels`, `PixelsToPlot`).
 - **Pie & Donut (`Pie`):** proportional slices with optional inner hole (`Donut`), spring hover pop-out, center percentage readout, and right-side legend.
@@ -458,13 +470,18 @@ odin run examples/gradient
 ```text
 ui/          Core engine: Flexbox layout, interaction, focus, drag-and-drop, popups, scrolling, animations, transforms, text, icons, draw list
 canvas/      Shared 2D viewport utilities built on ui/: transforms, grid/ticks, pan/zoom, marquee box-select, crosshair, readout
-widgets/     Themeable widget kit built strictly on top of ui/
+widgets/     Themeable widget kit and JSON/JSON5 theme loader built on top of ui/
 plot/        Interactive Cartesian, Pie/Donut, and Radar charts built on ui/ and canvas/
 extensions/  Editor tools built on ui/, canvas/, and widgets/ (curve editor, gradient editor, etc.)
-backends/    Modular platform & renderer adapters (Raylib, OpenGL 3.3 Core, GLFW, SDL3)
-examples/    Standalone runnable demos
+backends/    Modular platform & renderer adapters (Raylib, OpenGL 3.3 Core, GLFW, SDL3, Web/WebGL2)
+themes/      Curated open-source JSON theme files (Nord, Gruvbox, Catppuccin, Dracula, Tokyo Night, and more)
+examples/    Standalone runnable demos (including the WebAssembly live showcase in examples/web)
 docs/        Changelog and visual assets
 ```
+
+## Contributing
+
+Contributions are welcome, including bug fixes, new widgets, backends, and JSON themes in `themes/`. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, coding conventions, and PR guidelines.
 
 ## License
 

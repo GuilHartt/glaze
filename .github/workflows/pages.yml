@@ -1,0 +1,63 @@
+name: Deploy Web Showcase
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Odin
+        uses: laytan/setup-odin@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Check core packages (native & wasm)
+        run: |
+          odin check ui -no-entry-point
+          odin check canvas -no-entry-point
+          odin check widgets -no-entry-point
+          odin check plot -no-entry-point
+          odin check extensions -no-entry-point
+
+      - name: Build WebAssembly showcase
+        run: |
+          mkdir -p _site
+          ODIN_ROOT=$(odin root)
+          cp examples/web/index.html _site/index.html
+          cp "$ODIN_ROOT/core/sys/wasm/js/odin.js" _site/odin.js
+          odin build examples/web -target:js_wasm32 -o:speed -disable-assert -out:_site/glaze.wasm
+          touch _site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

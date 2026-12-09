@@ -1,5 +1,25 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+* `backends/web`: WebAssembly (`js_wasm32`) + WebGL2 backend built on Odin's standard `core:sys/wasm/js` and `vendor:wasm/WebGL` (`Setup`, `Shutdown`, `Update`, `Clear`, `Render`, `WrapTexture`), with HiDPI/UI zoom scaling, fast-tap mouse and key protection, CSS cursors, and bidirectional browser system clipboard support
+* interactive WebAssembly feature showcase in `examples/web` deployed automatically to GitHub Pages (`.github/workflows/pages.yml`), covering Widgets, Flexbox Layout, Tree/Tabs/Menus, Typography & Text, Color & Icons, Animations & Custom Drawing, Plotting, and Extensions
+* `widgets.Selectable` (`SelectableStyle`, `CurrentSelectableStyle`): unified framed toggle (`^bool`) and radio/choice (`^$T, Value`) widget supporting labels, icons, or both
+* JSON/JSON5 theme loader in `widgets` (`LoadThemeFile`, `LoadThemeData`, `BuildTheme`, `OnThemeChange`) supporting semantic color palettes with automatic dark/light token derivation, metrics, padding, and per-widget global overrides under `"widgets"`
+* 17 curated open-source dark and light JSON themes in `themes/` (`glaze_dark`, `glaze_light`, `nord`, `gruvbox_dark`, `gruvbox_light`, `catppuccin_mocha`, `catppuccin_latte`, `dracula`, `tokyo_night`, `rose_pine`, `solarized_dark`, `solarized_light`, `one_dark`, `everforest_dark`, `kanagawa`, `monokai`, `github_light`)
+* automatic theme synchronization for `plot` (`PlotStyleFromTheme`) and `extensions` (`CurveStyleFromTheme`, `GradientStyleFromTheme`) whenever `widgets.SetTheme` is called, while preserving explicit `SetPlotStyle` / `SetCurveStyle` / `SetGradientStyle` overrides
+* `ColorFieldStyle.PanelWidth` (default `280`) so `ColorField` popups open at a consistent compact width instead of stretching to wide fields
+* `CONTRIBUTING.md` and `.github/FUNDING.yml`
+
+### Fixed
+
+* `ui` auto-clipping for `.Text` nodes now checks both horizontal and vertical overflow (`n.content_size.y > inner.h`) so wrapped or oversized labels stay clipped inside fixed-height boxes
+* `ui` scrollable containers (`children_space`) now expose `max(content_size, inner)` instead of `content_size` alone, keeping `Justify`, `Align`, `Grow`, and `Fill` accurate across the full visible area when content fits
+* `extensions.MultiCurveEditor` places the channel legend in the top-left corner and paints curve pins/handles before the legend so pins never overlap or block legend clicks
+* `ui.AddFontFile` and `widgets.LoadThemeFile` compile cleanly on `js_wasm32` alongside native targets
+
 ## [0.12.0] - 2026-12-08
 
 ### Added
