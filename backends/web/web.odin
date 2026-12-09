@@ -73,6 +73,7 @@ State :: struct {
 	pending_release:     [ui.MouseButton]bool,
 	key_pressed_frame:   [ui.Key]bool,
 	key_pending_release: [ui.Key]bool,
+	key_lookup:          map[string]ui.Key,
 	clipboard:           [dynamic]u8,
 	clipboard_dirty:    bool,
 	external_clipboard: bool,
@@ -122,6 +123,11 @@ Setup :: proc(CanvasId: string = "glaze") -> bool {
 	upload_atlas()
 	ui.BindClipboard(get_clipboard, set_clipboard)
 
+	be.key_lookup = make(map[string]ui.Key, len(KEY_CODES))
+	for code, key in KEY_CODES {
+		if len(code) > 0 do be.key_lookup[code] = key
+	}
+
 	js.add_event_listener(CanvasId, .Pointer_Down, nil, on_pointer_down)
 	js.add_event_listener(CanvasId, .Wheel, nil, on_wheel)
 	js.add_event_listener(CanvasId, .Context_Menu, nil, on_context_menu)
@@ -155,6 +161,7 @@ Shutdown :: proc() {
 	gl.DeleteBuffer(be.vbo)
 	gl.DeleteVertexArray(be.vao)
 	gl.DeleteProgram(be.program)
+	delete(be.key_lookup)
 	delete(be.clipboard)
 	be = {}
 }
@@ -237,7 +244,7 @@ Render :: proc() {
 	}
 
 	if cur := ui.Cursor(); cur != be.last_cursor {
-		js.set_element_style(be.canvas_id, "cursor", css_cursor(cur))
+		js.set_element_style(be.canvas_id, "cursor", CURSOR_CSS[cur])
 		be.last_cursor = cur
 	}
 
@@ -392,7 +399,7 @@ on_context_menu :: proc(e: js.Event) {
 
 @(private="file")
 on_key_down :: proc(e: js.Event) {
-	key, mapped := map_key(e.key.code)
+	key, mapped := be.key_lookup[e.key.code]
 	if mapped {
 		// When the JS clipboard bridge is active, let the browser fire the native `paste` event
 		// on Ctrl/Cmd+V so we receive the real OS clipboard text without permission prompts.
@@ -423,7 +430,7 @@ on_key_down :: proc(e: js.Event) {
 
 @(private="file")
 on_key_up :: proc(e: js.Event) {
-	if key, ok := map_key(e.key.code); ok {
+	if key, ok := be.key_lookup[e.key.code]; ok {
 		if key == .V && be.release_paste_v do return
 		if be.key_pressed_frame[key] {
 			be.key_pending_release[key] = true
@@ -504,129 +511,60 @@ map_mouse_button :: proc(btn: i16) -> (ui.MouseButton, bool) {
 }
 
 @(private="file")
-css_cursor :: proc(cur: ui.CursorIcon) -> string {
-	switch cur {
-	case .Arrow:       return "default"
-	case .Hand:        return "pointer"
-	case .IBeam:       return "text"
-	case .Crosshair:   return "crosshair"
-	case .ResizeEW:    return "ew-resize"
-	case .ResizeNS:    return "ns-resize"
-	case .ResizeNESW:  return "nesw-resize"
-	case .ResizeNWSE:  return "nwse-resize"
-	case .ResizeAll:   return "move"
-	case .NotAllowed:  return "not-allowed"
-	}
-	return "default"
+CURSOR_CSS := [ui.CursorIcon]string{
+	.Arrow      = "default",
+	.IBeam      = "text",
+	.Crosshair  = "crosshair",
+	.Hand       = "pointer",
+	.ResizeEW   = "ew-resize",
+	.ResizeNS   = "ns-resize",
+	.ResizeNWSE = "nwse-resize",
+	.ResizeNESW = "nesw-resize",
+	.ResizeAll  = "move",
+	.NotAllowed = "not-allowed",
 }
 
 @(private="file")
-map_key :: proc(code: string) -> (ui.Key, bool) {
-	switch code {
-	case "Space":        return .Space, true
-	case "Enter":        return .Enter, true
-	case "NumpadEnter":  return .KpEnter, true
-	case "Escape":       return .Escape, true
-	case "Backspace":    return .Backspace, true
-	case "Tab":          return .Tab, true
-	case "Delete":       return .Delete, true
-	case "Insert":       return .Insert, true
-	case "ArrowLeft":    return .Left, true
-	case "ArrowRight":   return .Right, true
-	case "ArrowUp":      return .Up, true
-	case "ArrowDown":    return .Down, true
-	case "Home":         return .Home, true
-	case "End":          return .End, true
-	case "PageUp":       return .PageUp, true
-	case "PageDown":     return .PageDown, true
-	case "CapsLock":     return .CapsLock, true
-	case "ScrollLock":   return .ScrollLock, true
-	case "NumLock":      return .NumLock, true
-	case "PrintScreen":  return .PrintScreen, true
-	case "Pause":        return .Pause, true
-	case "ShiftLeft":    return .LeftShift, true
-	case "ShiftRight":   return .RightShift, true
-	case "ControlLeft":  return .LeftCtrl, true
-	case "ControlRight": return .RightCtrl, true
-	case "AltLeft":      return .LeftAlt, true
-	case "AltRight":     return .RightAlt, true
-	case "MetaLeft":     return .LeftSuper, true
-	case "MetaRight":    return .RightSuper, true
-	case "Quote":        return .Apostrophe, true
-	case "Comma":        return .Comma, true
-	case "Minus":        return .Minus, true
-	case "Period":       return .Period, true
-	case "Slash":        return .Slash, true
-	case "Semicolon":    return .Semicolon, true
-	case "Equal":        return .Equal, true
-	case "BracketLeft":  return .LeftBracket, true
-	case "Backslash":    return .Backslash, true
-	case "BracketRight": return .RightBracket, true
-	case "Backquote":    return .Grave, true
-	case "KeyA":         return .A, true
-	case "KeyB":         return .B, true
-	case "KeyC":         return .C, true
-	case "KeyD":         return .D, true
-	case "KeyE":         return .E, true
-	case "KeyF":         return .F, true
-	case "KeyG":         return .G, true
-	case "KeyH":         return .H, true
-	case "KeyI":         return .I, true
-	case "KeyJ":         return .J, true
-	case "KeyK":         return .K, true
-	case "KeyL":         return .L, true
-	case "KeyM":         return .M, true
-	case "KeyN":         return .N, true
-	case "KeyO":         return .O, true
-	case "KeyP":         return .P, true
-	case "KeyQ":         return .Q, true
-	case "KeyR":         return .R, true
-	case "KeyS":         return .S, true
-	case "KeyT":         return .T, true
-	case "KeyU":         return .U, true
-	case "KeyV":         return .V, true
-	case "KeyW":         return .W, true
-	case "KeyX":         return .X, true
-	case "KeyY":         return .Y, true
-	case "KeyZ":         return .Z, true
-	case "Digit0":       return .Num0, true
-	case "Digit1":       return .Num1, true
-	case "Digit2":       return .Num2, true
-	case "Digit3":       return .Num3, true
-	case "Digit4":       return .Num4, true
-	case "Digit5":       return .Num5, true
-	case "Digit6":       return .Num6, true
-	case "Digit7":       return .Num7, true
-	case "Digit8":       return .Num8, true
-	case "Digit9":       return .Num9, true
-	case "Numpad0":      return .Kp0, true
-	case "Numpad1":      return .Kp1, true
-	case "Numpad2":      return .Kp2, true
-	case "Numpad3":      return .Kp3, true
-	case "Numpad4":      return .Kp4, true
-	case "Numpad5":      return .Kp5, true
-	case "Numpad6":      return .Kp6, true
-	case "Numpad7":      return .Kp7, true
-	case "Numpad8":      return .Kp8, true
-	case "Numpad9":      return .Kp9, true
-	case "NumpadDecimal":  return .KpDecimal, true
-	case "NumpadDivide":   return .KpDivide, true
-	case "NumpadMultiply": return .KpMultiply, true
-	case "NumpadSubtract": return .KpSubtract, true
-	case "NumpadAdd":      return .KpAdd, true
-	case "NumpadEqual":    return .KpEqual, true
-	case "F1":           return .F1, true
-	case "F2":           return .F2, true
-	case "F3":           return .F3, true
-	case "F4":           return .F4, true
-	case "F5":           return .F5, true
-	case "F6":           return .F6, true
-	case "F7":           return .F7, true
-	case "F8":           return .F8, true
-	case "F9":           return .F9, true
-	case "F10":          return .F10, true
-	case "F11":          return .F11, true
-	case "F12":          return .F12, true
-	}
-	return {}, false
+KEY_CODES := [ui.Key]string{
+	.A = "KeyA", .B = "KeyB", .C = "KeyC", .D = "KeyD", .E = "KeyE", .F = "KeyF",
+	.G = "KeyG", .H = "KeyH", .I = "KeyI", .J = "KeyJ", .K = "KeyK", .L = "KeyL",
+	.M = "KeyM", .N = "KeyN", .O = "KeyO", .P = "KeyP", .Q = "KeyQ", .R = "KeyR",
+	.S = "KeyS", .T = "KeyT", .U = "KeyU", .V = "KeyV", .W = "KeyW", .X = "KeyX",
+	.Y = "KeyY", .Z = "KeyZ",
+
+	.Num0 = "Digit0", .Num1 = "Digit1", .Num2 = "Digit2", .Num3 = "Digit3",
+	.Num4 = "Digit4", .Num5 = "Digit5", .Num6 = "Digit6", .Num7 = "Digit7",
+	.Num8 = "Digit8", .Num9 = "Digit9",
+
+	.Escape = "Escape", .Enter = "Enter", .Tab = "Tab",
+	.Backspace = "Backspace", .Insert = "Insert", .Delete = "Delete",
+
+	.Right = "ArrowRight", .Left = "ArrowLeft", .Down = "ArrowDown", .Up = "ArrowUp",
+	.PageUp = "PageUp", .PageDown = "PageDown", .Home = "Home", .End = "End",
+
+	.CapsLock = "CapsLock", .ScrollLock = "ScrollLock", .NumLock = "NumLock",
+	.PrintScreen = "PrintScreen", .Pause = "Pause",
+
+	.F1 = "F1", .F2 = "F2", .F3 = "F3", .F4 = "F4",
+	.F5 = "F5", .F6 = "F6", .F7 = "F7", .F8 = "F8",
+	.F9 = "F9", .F10 = "F10", .F11 = "F11", .F12 = "F12",
+
+	.LeftShift = "ShiftLeft", .LeftCtrl = "ControlLeft",
+	.LeftAlt = "AltLeft", .LeftSuper = "MetaLeft",
+	.RightShift = "ShiftRight", .RightCtrl = "ControlRight",
+	.RightAlt = "AltRight", .RightSuper = "MetaRight",
+
+	.Space = "Space",
+	.Apostrophe = "Quote", .Comma = "Comma", .Minus = "Minus",
+	.Period = "Period", .Slash = "Slash", .Semicolon = "Semicolon", .Equal = "Equal",
+	.LeftBracket = "BracketLeft", .Backslash = "Backslash",
+	.RightBracket = "BracketRight", .Grave = "Backquote",
+
+	.Kp0 = "Numpad0", .Kp1 = "Numpad1", .Kp2 = "Numpad2", .Kp3 = "Numpad3",
+	.Kp4 = "Numpad4", .Kp5 = "Numpad5", .Kp6 = "Numpad6", .Kp7 = "Numpad7",
+	.Kp8 = "Numpad8", .Kp9 = "Numpad9",
+
+	.KpDecimal = "NumpadDecimal", .KpDivide = "NumpadDivide",
+	.KpMultiply = "NumpadMultiply", .KpSubtract = "NumpadSubtract",
+	.KpAdd = "NumpadAdd", .KpEnter = "NumpadEnter", .KpEqual = "NumpadEqual",
 }
