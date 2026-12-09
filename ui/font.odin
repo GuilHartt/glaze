@@ -2,7 +2,6 @@
 package ui
 
 import "core:fmt"
-import "core:os"
 import "vendor:fontstash"
 import "vendor:stb/truetype"
 
@@ -34,6 +33,18 @@ font_ctx: fontstash.FontContext
 @(private)
 atlas_texture: Texture
 
+// AddFontFile loads a font from a file and returns its handle. Returns false on js/wasm targets
+// where host filesystem access is unavailable (use `AddFontData` instead).
+AddFontFile :: proc(Path: string, Style := FontStyle{}) -> (Font, bool) {
+	when ODIN_OS == .JS {
+		return 0, false
+	} else {
+		data, ok := read_font_file(Path)
+		if !ok do return 0, false
+		return AddFontData(data, Style), true
+	}
+}
+
 // AddFontData loads a font from memory and returns its handle. `Style` says where its glyphs sit and
 // whether the caller keeps the data.
 AddFontData :: proc(Data: []u8, Style := FontStyle{}) -> Font {
@@ -43,13 +54,6 @@ AddFontData :: proc(Data: []u8, Style := FontStyle{}) -> Font {
 	font_shifts[handle] = Style.Shift
 	if Style.Shift != 0 do any_shift = true
 	return handle
-}
-
-// AddFontFile loads a font from a file and returns its handle.
-AddFontFile :: proc(Path: string, Style := FontStyle{}) -> (Font, bool) {
-	Data, err := os.read_entire_file(Path, context.allocator)
-	if err != nil do return 0, false
-	return AddFontData(Data, Style), true
 }
 
 // AddFallbackFont makes `Fallback` supply the glyphs that `Base` lacks, which is how an icon font joins a

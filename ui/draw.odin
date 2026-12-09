@@ -1401,9 +1401,9 @@ draw_node :: proc(i: u32) #no_bounds_check {
 		painted := Rect{inner.x, inner.y, max(inner.w, n.content_size.x), max(inner.h, n.content_size.y)}
 		if !RectOverlaps(painted, list.clip) do break
 
-		// A leaf paints inside its own box. Text that does not fit, which is what a label without wrap
-		// holds, is cut at the box instead of running over the element beside it.
-		overflow := n.content_size.x > inner.w + 0.5
+		// A leaf paints inside its own box. Text that overflows either axis is clipped to the box
+		// instead of painting over neighboring elements.
+		overflow := n.content_size.x > inner.w + 0.5 || n.content_size.y > inner.h + 0.5
 		if overflow do PushClipRect(inner)
 		defer if overflow do PopClipRect()
 

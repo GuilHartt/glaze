@@ -415,10 +415,11 @@ gaps :: #force_inline proc(n: ^Node, count: int) -> f32 {
 }
 
 // children_space returns the length the children share along `A`. A node that scrolls that
-// axis hands them its content length, so the overflow is real instead of squeezed.
+// axis gives them at least its content length so overflow is real instead of squeezed, while
+// preserving the full inner space for flex growth, alignment, and justification when content fits.
 @(private="file")
 children_space :: proc(n: ^Node, A: ScrollAxis, inner: f32) -> f32 {
-	if scrolls(n, A) do return along(n.content_size, A)
+	if scrolls(n, A) do return max(along(n.content_size, A), inner)
 	return inner
 }
 
