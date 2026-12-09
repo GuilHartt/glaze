@@ -2,7 +2,7 @@ package extensions
 
 import "core:fmt"
 import "core:math"
-import cv "../canvas"
+import cv "../ui/canvas"
 import ui "../ui"
 
 // CurveFlag toggles optional behaviors and visual elements of a curve editor.

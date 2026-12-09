@@ -2,7 +2,7 @@ package canvas
 
 import "core:fmt"
 import "core:math"
-import ui "../ui"
+import ui ".."
 
 // Range is a visible [Min, Max] interval along one axis in world/data coordinates.
 Range :: struct {

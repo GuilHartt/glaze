@@ -38,7 +38,7 @@ jobs:
       - name: Check core packages (native)
         run: |
           odin check ui -no-entry-point
-          odin check canvas -no-entry-point
+          odin check ui/canvas -no-entry-point
           odin check widgets -no-entry-point
           odin check plot -no-entry-point
           odin check extensions -no-entry-point

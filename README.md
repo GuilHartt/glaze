@@ -51,7 +51,7 @@ Glaze is an immediate-mode UI library for Odin with zero platform dependencies. 
 - **Rich typography & embedded icons.** Ships with Lato Regular and 594 Lucide icons merged into one atlas, plus custom/fallback fonts, word wrap, left/center/right/justified alignment, `MaxLines` truncation, `Ellipsis` (`…`), and cached line measurement.
 - **Batched vector renderer & custom drawing.** Dear ImGui-style draw list emitting one vertex/index buffer per frame with per-corner radii, per-side borders, 4-corner gradients, analytic drop shadows (`BoxStyle.Shadow`), winding-safe geometric antialiasing, clip/AA stacks, and zero-allocation `ui.Custom` callbacks.
 - **Immediate-mode animations & paint transforms.** Built-in `Animate` (tweens), `Smooth` (exponential damp), `Spring`, O(1) paint-only `SetTransform` (`Offset`, `Scale`, `Opacity` without affecting layout), idle detection (`Animating`), and global `ReduceMotion`.
-- **Themeable widget kit, JSON themes, plotting & editor extensions.** Separate `widgets/` package (buttons, `Selectable` framed toggles/radios, sliders, scrubbers, dropdowns, immediate-mode `TabBar`/`Tab`, scrollable `TreeNode`, `Modal` dialogs, text editors, color pickers) with a JSON/JSON5 theme loader (`LoadThemeFile`, `LoadThemeData`, `BuildTheme`) and 17 ready-to-use dark and light themes in `themes/`, plus `plot/` (Cartesian, Pie/Donut, Radar) and `extensions/` (cubic Bézier curve editor and gradient ramp editor) that synchronize automatically with `widgets.SetTheme`.
+- **Themeable widget kit, JSON themes, plotting & editor extensions.** Separate `widgets/` package (buttons, `Selectable` framed toggles/radios, sliders, scrubbers, dropdowns, immediate-mode `TabBar`/`Tab`, scrollable `TreeNode`, `Modal` dialogs, text editors, color pickers) with a JSON/JSON5 theme loader (`LoadThemeFile`, `LoadThemeData`, `BuildTheme`) and 17 ready-to-use dark and light themes in `widgets/themes/`, plus `plot/` (Cartesian, Pie/Donut, Radar) and `extensions/` (cubic Bézier curve editor and gradient ramp editor) that synchronize automatically with `widgets.SetTheme`.
 - **Modular one-file backends (desktop & WebAssembly) & DPI/UI zoom.** No platform types in `ui/`. Ships with Raylib, OpenGL 3.3 Core, GLFW, SDL3, and WebAssembly/WebGL2 (`backends/web`) backends, or implement `Setup`, `Update`, and `Render` to target any graphics API.
 
 ## Gallery
@@ -362,18 +362,18 @@ The `widgets/` package is built strictly on top of `ui/` and uses `ui/` animatio
 
 All container widgets (`TreeNode`, `TreeItem`, `TabBar`, `Modal`, `TooltipBox`) share `widgets.ContainerConfig` (`Width`, `Height`, `Gap`, `Justify`, `Align`, `Scroll`) and accept a `Direction` parameter so children can scroll or lay out directly without extra wrapper containers.
 
-Load any JSON/JSON5 theme from disk (`LoadThemeFile`) or embedded bytes (`LoadThemeData`), or derive a full dark/light theme programmatically via `BuildTheme`. Calling `widgets.SetTheme` automatically updates `widgets`, `ui` scrollbars and focus rings, `plot`, and `extensions`. Seventeen curated open-source themes (including Nord, Gruvbox Dark/Light, Catppuccin Mocha/Latte, Dracula, Tokyo Night, Rosé Pine, Solarized, One Dark, Everforest, Kanagawa, Monokai Pro, and GitHub Light) are included in [`themes/`](themes/):
+Load any JSON/JSON5 theme from disk (`LoadThemeFile`) or embedded bytes (`LoadThemeData`), or derive a full dark/light theme programmatically via `BuildTheme`. Calling `widgets.SetTheme` automatically updates `widgets`, `ui` scrollbars and focus rings, `plot`, and `extensions`. Seventeen curated open-source themes (including Nord, Gruvbox Dark/Light, Catppuccin Mocha/Latte, Dracula, Tokyo Night, Rosé Pine, Solarized, One Dark, Everforest, Kanagawa, Monokai Pro, and GitHub Light) are included in [`widgets/themes/`](widgets/themes/):
 
 ```odin
 // Load from a JSON/JSON5 file at runtime (desktop) or embed with #load (desktop & WASM)
-if nord, ok := widgets.LoadThemeFile("themes/nord.json"); ok {
+if nord, ok := widgets.LoadThemeFile("widgets/themes/nord.json"); ok {
 	widgets.SetTheme(nord)
 }
 ```
 
 ## Plotting
 
-The `plot/` package is built on top of `ui/` and `canvas/` and synchronizes its colors automatically with `widgets.SetTheme` (while respecting explicit `SetPlotStyle` overrides). All series procedures are generic over Odin numeric slices and styled via `PlotStyle` / `SetPlotStyle` and per-series `SeriesStyle`.
+The `plot/` package is built on top of `ui/` and `ui/canvas/` and synchronizes its colors automatically with `widgets.SetTheme` (while respecting explicit `SetPlotStyle` overrides). All series procedures are generic over Odin numeric slices and styled via `PlotStyle` / `SetPlotStyle` and per-series `SeriesStyle`.
 
 - **Cartesian (`Plot` / `OpenPlot` / `ClosePlot`):** `Line`, `Shaded`, `Scatter`, `Bars`, `HLine`, and `VLine` with marker shapes (`Circle`, `Square`, `Diamond`, `Triangle`, `Cross`). Supports left-drag pan, cursor-anchored wheel zoom, right-drag box-zoom, double-click auto-fit, clickable legends, live rolling windows, `PlotFlags` (`Crosshairs`, `Equal`, `NoPan`, `NoZoom`, `NoBoxSelect`, etc.), `AxisFlags` (`AutoFit`, `LockMin`, `LockMax`, `Invert`, etc.), and coordinate queries (`IsPlotHovered`, `PlotMousePos`, `PlotToPixels`, `PixelsToPlot`).
 - **Pie & Donut (`Pie`):** proportional slices with optional inner hole (`Donut`), spring hover pop-out, center percentage readout, and right-side legend.
@@ -468,20 +468,18 @@ odin run examples/gradient
 ## Architecture
 
 ```text
-ui/          Core engine: Flexbox layout, interaction, focus, drag-and-drop, popups, scrolling, animations, transforms, text, icons, draw list
-canvas/      Shared 2D viewport utilities built on ui/: transforms, grid/ticks, pan/zoom, marquee box-select, crosshair, readout
-widgets/     Themeable widget kit and JSON/JSON5 theme loader built on top of ui/
-plot/        Interactive Cartesian, Pie/Donut, and Radar charts built on ui/ and canvas/
-extensions/  Editor tools built on ui/, canvas/, and widgets/ (curve editor, gradient editor, etc.)
+ui/          Core engine: Flexbox layout, interaction, focus, drag-and-drop, popups, scrolling, animations, transforms, text, icons, draw list (plus ui/canvas/ 2D viewport utilities and ui/fonts/)
+widgets/     Themeable widget kit, JSON/JSON5 theme loader, and curated themes (widgets/themes/) built on ui/
+plot/        Interactive Cartesian, Pie/Donut, and Radar charts built on ui/ and ui/canvas/
+extensions/  Editor tools built on ui/, ui/canvas/, and widgets/ (curve editor, gradient editor, etc.)
 backends/    Modular platform & renderer adapters (Raylib, OpenGL 3.3 Core, GLFW, SDL3, Web/WebGL2)
-themes/      Curated open-source JSON theme files (Nord, Gruvbox, Catppuccin, Dracula, Tokyo Night, and more)
 examples/    Standalone runnable demos (including the WebAssembly live showcase in examples/web)
 docs/        Changelog and visual assets
 ```
 
 ## Contributing
 
-Contributions are welcome, including bug fixes, new widgets, backends, and JSON themes in `themes/`. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, coding conventions, and PR guidelines.
+Contributions are welcome, including bug fixes, new widgets, backends, and JSON themes in `widgets/themes/`. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, coding conventions, and PR guidelines.
 
 ## License
 

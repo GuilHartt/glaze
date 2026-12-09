@@ -2,7 +2,7 @@ package plot
 
 import "core:math"
 import "core:strings"
-import cv "../canvas"
+import cv "../ui/canvas"
 import ui "../ui"
 
 // PlotFlag turns built-in plot features on or off.

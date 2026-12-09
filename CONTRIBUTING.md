@@ -6,7 +6,7 @@ Thank you for your interest in contributing to **Glaze**! Whether you are fixing
 
 - **Report bugs:** Open an issue with a clear description, reproduction steps (or a minimal Odin snippet), your OS/backend, and `odin version`.
 - **Propose features or API changes:** Open an issue before starting large architectural changes so we can align on the design and keep the API cohesive.
-- **Add JSON themes:** Curated open-source themes live in `themes/` as standalone `.json` files.
+- **Add JSON themes:** Curated open-source themes live in `widgets/themes/` as standalone `.json` files.
 - **Add or improve backends:** Modular platform and renderer adapters live in `backends/`.
 - **Submit pull requests:** Fork the repository, work on a focused branch, and open a PR against `main`.
 
@@ -25,7 +25,7 @@ Check all core packages (native and WebAssembly):
 
 ```sh
 odin check ui -no-entry-point
-odin check canvas -no-entry-point
+odin check ui/canvas -no-entry-point
 odin check widgets -no-entry-point
 odin check plot -no-entry-point
 odin check extensions -no-entry-point
@@ -48,7 +48,7 @@ python3 -m http.server 8000 --directory examples/web
 
 ## Coding & API Conventions
 
-- **Zero platform dependencies in `ui/`:** `ui/`, `canvas/`, `widgets/`, `plot/`, and `extensions/` must compile cleanly on both native desktop targets and `-target:js_wasm32`. Any `core:os` file I/O must be isolated in a minimal `#+build !js` helper.
+- **Zero platform dependencies in `ui/`:** `ui/`, `ui/canvas/`, `widgets/`, `plot/`, and `extensions/` must compile cleanly on both native desktop targets and `-target:js_wasm32`. Any `core:os` file I/O must be isolated in a minimal `#+build !js` `*_native.odin` helper.
 - **Naming:** Exported procedures, types, and struct fields use `PascalCase`. Private helpers and internal fields use `snake_case`.
 - **Documentation:** Keep doc comments concise (1 to 2 lines) explaining what a procedure or struct does and any non-obvious behavior.
 - **Immediate-mode ergonomics:** Prefer scoped `if` blocks (`deferred_none` / `deferred_out`) and standard `ui.*` interaction queries over parallel state arrays or redundant result structs.
@@ -56,7 +56,7 @@ python3 -m http.server 8000 --directory examples/web
 
 ## Contributing a Theme
 
-Theme files live in `themes/<name>.json` and are parsed by `widgets.LoadThemeFile` and `widgets.LoadThemeData` (JSON5-compatible, supporting comments and trailing commas):
+Theme files live in `widgets/themes/<name>.json` and are parsed by `widgets.LoadThemeFile` and `widgets.LoadThemeData` (JSON5-compatible, supporting comments and trailing commas):
 
 ```json
 {

@@ -1,7 +1,7 @@
 package canvas
 
 import "core:math"
-import ui "../ui"
+import ui ".."
 
 // PanState tracks an in-progress 2D viewport pan gesture across frames.
 PanState :: struct {

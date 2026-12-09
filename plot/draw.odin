@@ -2,7 +2,7 @@ package plot
 
 import "core:fmt"
 import "core:strings"
-import cv "../canvas"
+import cv "../ui/canvas"
 import ui "../ui"
 
 // Scratch buffer reused by draw_plot for projected screen points so rendering allocates nothing per frame.
