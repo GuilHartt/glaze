@@ -2,6 +2,7 @@
 package plot
 
 import ui "../ui"
+import widgets "../widgets"
 
 // Marker is the shape drawn at each data point in a scatter plot or on a line series.
 Marker :: enum u8 {
@@ -44,56 +45,95 @@ PlotStyle :: struct {
 
 // DefaultPlotStyle returns the built-in neutral dark style for plots.
 DefaultPlotStyle :: proc() -> PlotStyle {
+	return PlotStyleFromTheme(widgets.DefaultTheme())
+}
+
+// PlotStyleFromTheme derives a cohesive `PlotStyle` from a `widgets.Theme` (dark or light).
+PlotStyleFromTheme :: proc(Theme: widgets.Theme) -> PlotStyle {
+	bg := Theme.Color[.Background]
+	surf := Theme.Color[.Surface]
+	border := Theme.Color[.BorderColor]
+	txt := Theme.Color[.Text]
+	muted := Theme.Color[.Muted]
+	acc := Theme.Color[.Accent]
+	light := (0.2126 * f32(bg.r) + 0.7152 * f32(bg.g) + 0.0722 * f32(bg.b)) > 148
+
+	plot_bg := ui.Blend(surf, bg, 0.55) if light else bg
+	grid := ui.Blend(plot_bg, border, 0.55 if light else 0.72)
+
 	return {
 		Box = {
-			Background   = ui.Hex(0x151515),
-			BorderColor  = ui.Hex(0x2B2B2B),
+			Background   = surf,
+			BorderColor  = border,
 			BorderWidth  = ui.Edge(1),
-			CornerRadius = ui.Corners(8),
+			CornerRadius = ui.Corners(Theme.Metric[.Radius] + 2),
 		},
-		PlotBg     = ui.Hex(0x111111),
-		PlotBorder = ui.Hex(0x2B2B2B),
-		Grid       = ui.Hex(0x222222),
-		AxisText   = ui.Hex(0x8E8E8E),
-		TitleColor = ui.Hex(0xF2F2F2),
-		Crosshair  = ui.Hex(0xFFFFFF, 80),
-		Selection  = ui.Hex(0x5B8CFF, 50),
+		PlotBg     = plot_bg,
+		PlotBorder = border,
+		Grid       = grid,
+		AxisText   = muted,
+		TitleColor = txt,
+		Crosshair  = {txt.r, txt.g, txt.b, 95},
+		Selection  = {acc.r, acc.g, acc.b, 55},
 		Legend = {
-			Background   = ui.Hex(0x151515, 230),
-			BorderColor  = ui.Hex(0x2B2B2B),
+			Background   = ui.Color{surf.r, surf.g, surf.b, 235},
+			BorderColor  = border,
 			BorderWidth  = ui.Edge(1),
-			CornerRadius = ui.Corners(6),
+			CornerRadius = ui.Corners(Theme.Metric[.Radius]),
 		},
 		Palette = {
-			ui.Hex(0x5B8CFF), // blue
-			ui.Hex(0x34D399), // emerald
-			ui.Hex(0xF59E0B), // amber
-			ui.Hex(0xF43F5E), // rose
-			ui.Hex(0xA855F7), // violet
-			ui.Hex(0x06B6D4), // cyan
-			ui.Hex(0xFB923C), // orange
-			ui.Hex(0xEC4899), // pink
+			acc,
+			ui.Hex(0x10B981 if light else 0x34D399), // emerald
+			ui.Hex(0xD97706 if light else 0xF59E0B), // amber
+			ui.Hex(0xE11D48 if light else 0xF43F5E), // rose
+			ui.Hex(0x7C3AED if light else 0xA855F7), // violet
+			ui.Hex(0x0891B2 if light else 0x06B6D4), // cyan
+			ui.Hex(0xEA580C if light else 0xFB923C), // orange
+			ui.Hex(0xDB2777 if light else 0xEC4899), // pink
 		},
 		LineWidth  = 2,
 		MarkerSize = 4,
 		FillAlpha  = 64,
 		Pad        = ui.Edge(14),
-		Font       = 0,
+		Font       = Theme.Font,
 		FontSize   = 12,
 	}
 }
 
 @(private)
-plot_style: PlotStyle = DefaultPlotStyle()
+plot_style: PlotStyle
+
+@(private="file")
+plot_style_custom: bool
+
+@(init, private="file")
+init_plot_style :: proc() {
+	plot_style = PlotStyleFromTheme(widgets.CurrentTheme())
+	widgets.OnThemeChange(on_theme_change)
+}
+
+@(private="file")
+on_theme_change :: proc(Theme: widgets.Theme) {
+	if !plot_style_custom {
+		plot_style = PlotStyleFromTheme(Theme)
+	}
+}
 
 // CurrentPlotStyle returns the active global plot style.
 CurrentPlotStyle :: proc() -> PlotStyle {
 	return plot_style
 }
 
-// SetPlotStyle replaces the global plot style. Passing nil resets to the default.
+// SetPlotStyle replaces the global plot style. Passing nil restores automatic synchronization with
+// `widgets.CurrentTheme()`.
 SetPlotStyle :: proc(Style: Maybe(PlotStyle) = nil) {
-	plot_style = Style.? or_else DefaultPlotStyle()
+	if s, ok := Style.?; ok {
+		plot_style = s
+		plot_style_custom = true
+	} else {
+		plot_style_custom = false
+		plot_style = PlotStyleFromTheme(widgets.CurrentTheme())
+	}
 }
 
 // palette_color picks the color of series `Index`, cycling through `Style.Palette`.

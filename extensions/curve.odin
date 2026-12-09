@@ -218,7 +218,7 @@ legend_rect :: proc(Channels: []CurveChannel, Canvas: ui.Rect, Style: ^CurveStyl
 	max_w: f32 = 0
 	for ch in Channels do if len(ch.Label) > 0 do max_w = max(max_w, ui.MeasureText(ch.Label, Style.Font, Style.FontSize).x)
 	w := max_w + 36
-	return {Canvas.x + Canvas.w - w - 8, Canvas.y + 8, w, f32(len(Channels)) * row_h + 8}, row_h
+	return {Canvas.x + 8, Canvas.y + 8, w, f32(len(Channels)) * row_h + 8}, row_h
 }
 
 @(private="file")
@@ -569,7 +569,7 @@ draw_curve_editor :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 	clamped := .ClampBounds in p.Config.Flags
 
 	ui.AddRectFilled(rect, style.CanvasBg, ui.Corners(4))
-	if clamped do cv.DrawBoundsMask(xf, p.BoundsX, p.BoundsY, ui.Hex(0x0B0B0B))
+	if clamped do cv.DrawBoundsMask(xf, p.BoundsX, p.BoundsY, ui.Blend(style.CanvasBg, ui.Hex(0x000000), 0.14))
 
 	if .NoGrid not_in p.Config.Flags {
 		cv.DrawGrid(xf, {
@@ -595,27 +595,32 @@ draw_curve_editor :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 	if p.Config.Playhead != nil do cv.DrawPlayhead(xf, f64(p.Config.Playhead^), style.Playhead)
 
 	legend_bg := bg_color(style.Legend.Background, ui.Hex(0x161616, 230))
-	if .NoCrosshair not_in p.Config.Flags && ((p.Hovered && st.Drag == .None && !st.Pan.Active && !st.Box.Active) || st.Drag == .Points) {
-		read_val := p.HoverVal
+	show_readout := .NoCrosshair not_in p.Config.Flags && ((p.Hovered && st.Drag == .None && !st.Pan.Active && !st.Box.Active) || st.Drag == .Points)
+	read_val := p.HoverVal
+	if show_readout {
 		if st.Drag == .Points {
 			if pt, ok := resolve_point(channels, st.Primary); ok do read_val = {pt.Time, pt.Value}
 		} else {
 			cv.DrawCrosshair(rect, p.HoverPos, style.Crosshair)
 		}
-		txt := fmt.tprintf("X: %.2f   Y: %.2f", read_val.x, read_val.y)
-		cv.DrawReadout({rect.x + 10, rect.y + 10}, txt, {
-			Background = legend_bg,
-			Border     = style.Legend.BorderColor,
-			TextColor  = style.ReadoutText,
-			Font       = style.Font,
-			FontSize   = style.FontSize,
-		})
 	}
 
 	cv.DrawBoxSelect(st.Box, style.SelectionFill, style.SelectionEdge)
+	ui.PopClipRect()
+	ui.AddRectStroke(rect, style.CanvasBorder, 1, ui.Corners(4))
 
-	if .NoLegend not_in p.Config.Flags && len(channels) > 1 {
+	// Draw curve pins and tangent handles before legend/readout so overlay chrome never falls behind points.
+	pad_r := style.PointRadius + 5
+	ui.PushClipRect({rect.x - pad_r, rect.y - pad_r, rect.w + pad_r * 2, rect.h + pad_r * 2})
+	draw_curve_overlay(st, channels, xf, p.Config, style)
+	ui.PopClipRect()
+
+	ui.PushClipRect(rect)
+	has_legend := .NoLegend not_in p.Config.Flags && len(channels) > 1
+	legend_h: f32 = 0
+	if has_legend {
 		lbox, row_h := legend_rect(channels, rect, style)
+		legend_h = lbox.h + 6
 		ui.AddRectFilled(lbox, legend_bg, style.Legend.CornerRadius)
 		ui.AddRectStroke(lbox, style.Legend.BorderColor, 1, style.Legend.CornerRadius)
 		for ch, ci in channels {
@@ -631,12 +636,16 @@ draw_curve_editor :: proc(Rect: ui.Rect, Element: ui.ElementId, User: rawptr) {
 		}
 	}
 
-	ui.PopClipRect()
-	ui.AddRectStroke(rect, style.CanvasBorder, 1, ui.Corners(4))
-
-	pad_r := style.PointRadius + 5
-	ui.PushClipRect({rect.x - pad_r, rect.y - pad_r, rect.w + pad_r * 2, rect.h + pad_r * 2})
-	draw_curve_overlay(st, channels, xf, p.Config, style)
+	if show_readout {
+		txt := fmt.tprintf("X: %.2f   Y: %.2f", read_val.x, read_val.y)
+		cv.DrawReadout({rect.x + 8, rect.y + 8 + legend_h}, txt, {
+			Background = legend_bg,
+			Border     = style.Legend.BorderColor,
+			TextColor  = style.ReadoutText,
+			Font       = style.Font,
+			FontSize   = style.FontSize,
+		})
+	}
 	ui.PopClipRect()
 }
 

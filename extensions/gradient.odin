@@ -108,13 +108,9 @@ GradientEditor :: proc(
 			if st.PopupStop < 0 || st.PopupStop >= len(Stops^) {
 				ui.HidePopup(el)
 			} else {
-				popup_style := ui.BoxStyle{
-					Background   = ui.Hex(0x1B1B1B),
-					BorderColor  = ui.Hex(0x2F2F2F),
-					BorderWidth  = ui.Edge(1),
-					CornerRadius = ui.Corners(8),
-					Shadow       = {Offset = {0, 10}, Blur = 24, Spread = -2, Color = ui.Hex(0x000000, 130)},
-				}
+				cf := widgets.CurrentColorFieldStyle()
+				popup_style := cf.Box[.Default]
+				popup_style.Shadow = cf.PanelShadow
 				if ui.Popup(
 					el,
 					.Parent,
