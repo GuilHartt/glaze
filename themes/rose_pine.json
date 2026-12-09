@@ -1,0 +1,22 @@
+{
+  "name": "Rosé Pine",
+  "colors": {
+    "background": "#191724",
+    "surface": "#1F1D2E",
+    "surface_hovered": "#2A273F",
+    "surface_pressed": "#1B1928",
+    "surface_disabled": "#1C1A2A",
+    "text": "#E0DEF4",
+    "muted": "#908CAA",
+    "disabled": "#6E6A86",
+    "accent": "#EBBCBA",
+    "border": "#393552",
+    "focus": "#EBBCBABF"
+  },
+  "metrics": {
+    "radius": 6,
+    "gap": 8,
+    "font_size": 16
+  },
+  "pad": [12, 8]
+}

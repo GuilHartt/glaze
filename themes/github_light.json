@@ -1,0 +1,22 @@
+{
+  "name": "GitHub Light",
+  "colors": {
+    "background": "#F6F8FA",
+    "surface": "#FFFFFF",
+    "surface_hovered": "#F3F4F6",
+    "surface_pressed": "#E5E7EB",
+    "surface_disabled": "#F0F2F5",
+    "text": "#1F2328",
+    "muted": "#59636E",
+    "disabled": "#8C959F",
+    "accent": "#0969DA",
+    "border": "#D0D7DE",
+    "focus": "#0969DABF"
+  },
+  "metrics": {
+    "radius": 6,
+    "gap": 8,
+    "font_size": 16
+  },
+  "pad": [12, 8]
+}

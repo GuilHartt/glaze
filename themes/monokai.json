@@ -1,0 +1,22 @@
+{
+  "name": "Monokai Pro",
+  "colors": {
+    "background": "#221F22",
+    "surface": "#2D2A2E",
+    "surface_hovered": "#3A373C",
+    "surface_pressed": "#262327",
+    "surface_disabled": "#29262A",
+    "text": "#FCFCFA",
+    "muted": "#939293",
+    "disabled": "#727072",
+    "accent": "#FFD866",
+    "border": "#454247",
+    "focus": "#FFD866BF"
+  },
+  "metrics": {
+    "radius": 6,
+    "gap": 8,
+    "font_size": 16
+  },
+  "pad": [12, 8]
+}

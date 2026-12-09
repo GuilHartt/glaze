@@ -1,0 +1,22 @@
+{
+  "name": "Dracula",
+  "colors": {
+    "background": "#21222C",
+    "surface": "#282A36",
+    "surface_hovered": "#343746",
+    "surface_pressed": "#232530",
+    "surface_disabled": "#252733",
+    "text": "#F8F8F2",
+    "muted": "#9EA8C7",
+    "disabled": "#6272A4",
+    "accent": "#BD93F9",
+    "border": "#44475A",
+    "focus": "#BD93F9BF"
+  },
+  "metrics": {
+    "radius": 6,
+    "gap": 8,
+    "font_size": 16
+  },
+  "pad": [12, 8]
+}

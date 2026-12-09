@@ -1,0 +1,22 @@
+{
+  "name": "Solarized Light",
+  "colors": {
+    "background": "#FDF6E3",
+    "surface": "#EEE8D5",
+    "surface_hovered": "#E5DEC9",
+    "surface_pressed": "#DAD2BA",
+    "surface_disabled": "#F3ECD8",
+    "text": "#073642",
+    "muted": "#657B83",
+    "disabled": "#93A1A1",
+    "accent": "#268BD2",
+    "border": "#D3CBB5",
+    "focus": "#268BD2BF"
+  },
+  "metrics": {
+    "radius": 6,
+    "gap": 8,
+    "font_size": 16
+  },
+  "pad": [12, 8]
+}

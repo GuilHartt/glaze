@@ -1,0 +1,22 @@
+{
+  "name": "Gruvbox Light",
+  "colors": {
+    "background": "#F9F5D7",
+    "surface": "#F2E5BC",
+    "surface_hovered": "#EBDBB2",
+    "surface_pressed": "#E0CE9F",
+    "surface_disabled": "#EDE2C2",
+    "text": "#3C3836",
+    "muted": "#7C6F64",
+    "disabled": "#A89984",
+    "accent": "#AF3A03",
+    "border": "#D5C4A1",
+    "focus": "#AF3A03BF"
+  },
+  "metrics": {
+    "radius": 6,
+    "gap": 8,
+    "font_size": 16
+  },
+  "pad": [12, 8]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Nord",
+  "colors": {
+    "background": "#2E3440",
+    "surface": "#3B4252",
+    "surface_hovered": "#434C5E",
+    "surface_pressed": "#353B49",
+    "surface_disabled": "#333947",
+    "text": "#ECEFF4",
+    "muted": "#A3B1C6",
+    "disabled": "#677287",
+    "accent": "#88C0D0",
+    "border": "#4C566A",
+    "focus": "#88C0D0BF"
+  },
+  "metrics": {
+    "radius": 6,
+    "gap": 8,
+    "font_size": 16
+  },
+  "pad": [12, 8]
+}

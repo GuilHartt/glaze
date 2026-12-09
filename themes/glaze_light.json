@@ -1,0 +1,22 @@
+{
+  "name": "Glaze Light",
+  "colors": {
+    "background": "#F4F5F7",
+    "surface": "#FFFFFF",
+    "surface_hovered": "#ECEEF2",
+    "surface_pressed": "#E1E4EB",
+    "surface_disabled": "#EFF1F5",
+    "text": "#181A1F",
+    "muted": "#5C6370",
+    "disabled": "#9CA3AF",
+    "accent": "#2563EB",
+    "border": "#D6DAE3",
+    "focus": "#2563EBBF"
+  },
+  "metrics": {
+    "radius": 6,
+    "gap": 8,
+    "font_size": 16
+  },
+  "pad": [12, 8]
+}
